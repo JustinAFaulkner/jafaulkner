@@ -54,15 +54,19 @@ path_ok() {
   return 0
 }
 
-# Print the sibling backup path for a live directory.
-# A nested directory is placed next to the outermost deployed directory
-# so the copy is not publicly served. Its name keeps that outer folder,
-# so jafaulkner/dev becomes jafaulkner-dev-previous beside jafaulkner
-# and does not share dev-previous with another site on the same host.
+# Print the backup path for a live directory.
+# A directory whose parent is already outside every deployed root keeps a
+# sibling name: jafaulkner becomes jafaulkner-previous.
+# A directory inside a deployed root is placed beside the outermost deployed
+# directory. Its name is the whole path from that outside parent, with
+# slashes turned into hyphens, so two folders both named api stay distinct:
+#   jafaulkner/api       -> jafaulkner-api-previous
+#   jafaulkner/dev       -> jafaulkner-dev-previous
+#   jafaulkner/dev/api   -> jafaulkner-dev-api-previous
 previous_for() {
   local live="$1"
   shift
-  local name parent candidate cursor exited prefix
+  local name parent candidate cursor rel
   name="$(basename_path "$live")-previous"
   parent="$(dirname_path "$live")"
   if [ "$parent" = "/" ]; then
@@ -75,15 +79,15 @@ previous_for() {
     return 0
   fi
   cursor="$parent"
-  exited=""
   while [ "$cursor" != "/" ] && ! path_outside "$cursor" "$@"; do
-    exited="$cursor"
     cursor="$(dirname_path "$cursor")"
   done
-  if [ -n "$exited" ]; then
-    prefix="$(basename_path "$exited")"
-    name="${prefix}-${name}"
+  if [ "$cursor" = "/" ]; then
+    rel="${live#/}"
+  else
+    rel="${live#"$cursor"/}"
   fi
+  name="${rel//\//-}-previous"
   if [ "$cursor" = "/" ]; then
     candidate="/$name"
   else

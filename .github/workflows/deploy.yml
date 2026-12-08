@@ -19,19 +19,17 @@
 # Paths are those secrets. This file does not name a document root.
 # Dev and production site paths must be different directories on the same host.
 # The API path secrets must differ from each other and from both site paths.
-# A nested API is allowed. Give the two API directories different basenames
-# so their previous copies do not land on one path. A nested backup is named
-# after the outer folder, so this site does not share dev-previous or
-# api-dev-previous with another site in the same parent directory:
-#   prod site  .../htdocs/jafaulkner              -> .../htdocs/jafaulkner-previous
-#   prod api   .../htdocs/jafaulkner/api          -> .../htdocs/jafaulkner-api-previous
-#   dev site   .../htdocs/jafaulkner/dev          -> .../htdocs/jafaulkner-dev-previous
-#   dev api    .../htdocs/jafaulkner/dev/api-dev  -> .../htdocs/jafaulkner-api-dev-previous
-# The dev API has to sit inside the dev document root. public/.htaccess
-# rewrites /api/ to api-dev/ only when DOCUMENT_ROOT/api-dev/contact.php
-# exists. A sibling .../jafaulkner/api-dev is outside that document root,
-# so the dev site cannot serve it. A develop push does not write the
-# production api directory. The site upload never writes api/ or api-dev/.
+# A nested API is allowed. A backup inside a deployed directory is named
+# from the whole path under the outside parent, so two directories both
+# named api do not share one previous folder:
+#   prod site  .../htdocs/jafaulkner            -> .../htdocs/jafaulkner-previous
+#   prod api   .../htdocs/jafaulkner/api        -> .../htdocs/jafaulkner-api-previous
+#   dev site   .../htdocs/jafaulkner/dev        -> .../htdocs/jafaulkner-dev-previous
+#   dev api    .../htdocs/jafaulkner/dev/api    -> .../htdocs/jafaulkner-dev-api-previous
+# The dev API sits inside the dev document root, so the dev host serves
+# /api/contact.php from that folder. The same request on production reads
+# jafaulkner/api. A develop push does not write the production api directory.
+# The site upload never writes api/ or api-dev/.
 #
 # The dev upload does not receive resources/. Images in public/ are part of
 # the built site and are uploaded. Only assets/ is deleted and replaced.

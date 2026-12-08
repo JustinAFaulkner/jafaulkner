@@ -1,19 +1,17 @@
 # The contact form posts to /api/contact.php on whichever host is serving the site.
-# Production keeps that directory named api, inside the production document root.
-# Dev keeps the files in api-dev inside the dev document root, and this rewrite
-# exposes that directory as /api/. A sibling api-dev next to the dev site is
-# outside DOCUMENT_ROOT and is never served.
+# Production serves that from jafaulkner/api. Dev serves it from jafaulkner/dev/api.
+# Existing files, including that PHP file, are returned as themselves.
+# Every other path is a client route and falls back to /index.html.
+# The fallback URI is absolute and is not rewritten again. A relative
+# index.html substitution restarts the rules on this host and ends in a 500.
 <IfModule mod_rewrite.c>
   RewriteEngine On
-
-  RewriteCond %{DOCUMENT_ROOT}/api-dev/contact.php -f
-  RewriteRule ^api/(.*)$ api-dev/$1 [L]
-
-  RewriteRule ^api(/|$) - [L]
+  RewriteBase /
 
   RewriteCond %{REQUEST_FILENAME} -f [OR]
   RewriteCond %{REQUEST_FILENAME} -d
   RewriteRule ^ - [L]
 
-  RewriteRule ^ index.html [L]
+  RewriteCond %{REQUEST_URI} !^/index\.html$
+  RewriteRule ^ /index.html [L]
 </IfModule>

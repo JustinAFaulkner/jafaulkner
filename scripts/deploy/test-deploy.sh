@@ -280,13 +280,33 @@ else
 fi
 assert_absent "$tmp/guard-inside/site_previous" "rejected previous path writes no site backup"
 
+out="$tmp/guard-nested-api"
+run_guard "$out" TARGET=dev CONFIRMATION= \
+  DEPLOY_HOST=sftp.example.test DEPLOY_USER=deployer \
+  DEPLOY_DEV_SITE_PATH=/htdocs/portfolio/dev \
+  DEPLOY_DEV_API_PATH=/htdocs/portfolio/dev/api \
+  DEPLOY_PROD_SITE_PATH=/htdocs/portfolio \
+  DEPLOY_PROD_API_PATH=/htdocs/portfolio/api >/dev/null
+assert_file "$out/api_path" /htdocs/portfolio/dev/api "dev API may live inside the dev site"
+assert_file "$out/api_previous" /htdocs/portfolio-dev-api-previous "dev API backup keeps the dev folder in its name"
+assert_file "$out/site_previous" /htdocs/portfolio-dev-previous "nested dev API leaves the dev site backup name"
+
+out="$tmp/guard-nested-api-prod"
+run_guard "$out" TARGET=production CONFIRMATION=deploy-production \
+  DEPLOY_HOST=sftp.example.test DEPLOY_USER=deployer \
+  DEPLOY_DEV_SITE_PATH=/htdocs/portfolio/dev \
+  DEPLOY_DEV_API_PATH=/htdocs/portfolio/dev/api \
+  DEPLOY_PROD_SITE_PATH=/htdocs/portfolio \
+  DEPLOY_PROD_API_PATH=/htdocs/portfolio/api >/dev/null
+assert_file "$out/api_previous" /htdocs/portfolio-api-previous "production API backup stays distinct from the nested dev API"
+
 set +e
 err="$(run_guard "$tmp/guard-collide" TARGET=production CONFIRMATION=deploy-production \
   DEPLOY_HOST=sftp.example.test DEPLOY_USER=deployer \
   DEPLOY_DEV_SITE_PATH=/htdocs/portfolio/dev \
   DEPLOY_DEV_API_PATH=/htdocs/portfolio/dev/api \
   DEPLOY_PROD_SITE_PATH=/htdocs/portfolio \
-  DEPLOY_PROD_API_PATH=/htdocs/portfolio/api 2>&1)"
+  DEPLOY_PROD_API_PATH=/htdocs/portfolio/dev-api 2>&1)"
 status=$?
 set -e
 if [ "$status" -eq 0 ]; then
@@ -910,10 +930,10 @@ else
   pass "build check rejects an empty VITE_API_BASE"
 fi
 
-if grep -q 'api-dev/contact.php' "$root/public/.htaccess" && grep -q 'index.html' "$root/public/.htaccess"; then
-  pass "site htaccess serves client routes and the dev API"
+if grep -q '/index.html' "$root/public/.htaccess" && grep -q 'RewriteBase /' "$root/public/.htaccess"; then
+  pass "site htaccess falls client routes back to index.html"
 else
-  fail "site htaccess serves client routes and the dev API"
+  fail "site htaccess falls client routes back to index.html"
 fi
 if grep -q 'contact-secrets.php' "$root/api/.htaccess"; then
   pass "API htaccess denies the webhook file"
