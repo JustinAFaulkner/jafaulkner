@@ -6,12 +6,23 @@ const scopeOptions = [
   'Something else',
 ]
 
+// Matches the addresses PHP's FILTER_VALIDATE_EMAIL accepts for this form.
+// type="email" allows "test@test". The API returns 400 for that, because the
+// domain must contain a dot and the final label must start with a letter.
+const CONTACT_EMAIL =
+  /^(?=.{1,1024}$)(?=.{1,64}@)[A-Za-z0-9!#$%&'*+/=?^_`{|}~-]+(?:\.[A-Za-z0-9!#$%&'*+/=?^_`{|}~-]+)*@(?:[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?\.)+[A-Za-z](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?$/
+
+function contactEmailAccepted(value: string): boolean {
+  return CONTACT_EMAIL.test(value.trim())
+}
+
 export function ContactPage() {
   const [name, setName] = useState('')
   const [email, setEmail] = useState('')
   const [organization, setOrganization] = useState('')
   const [selectedScopes, setSelectedScopes] = useState<string[]>([])
   const [message, setMessage] = useState('')
+  const [companyUrl, setCompanyUrl] = useState('')
   const [submitting, setSubmitting] = useState(false)
   const [submitted, setSubmitted] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -63,6 +74,10 @@ export function ContactPage() {
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault()
     if (submitting) return
+    if (!contactEmailAccepted(email)) {
+      setError('Invalid email address')
+      return
+    }
     setSubmitting(true)
     setError(null)
 
@@ -78,6 +93,7 @@ export function ContactPage() {
           organization,
           scopes: selectedScopes,
           message,
+          contact_company_url: companyUrl,
         }),
       })
 
@@ -92,6 +108,7 @@ export function ContactPage() {
       setOrganization('')
       setSelectedScopes([])
       setMessage('')
+      setCompanyUrl('')
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to send message. Please try again.')
     } finally {
@@ -118,6 +135,10 @@ export function ContactPage() {
           {/* Form */}
           <div className="lg:col-span-7 bg-surface-container-low rounded-lg p-space-lg md:p-space-xl shadow-xl relative overflow-hidden">
             <form className="flex flex-col gap-space-md" onSubmit={handleSubmit}>
+              <div className="absolute -left-[10000px] h-px w-px overflow-hidden" aria-hidden="true">
+                <label htmlFor="contact-company-url">Company URL</label>
+                <input id="contact-company-url" type="text" name="contact_company_url" tabIndex={-1} autoComplete="off" value={companyUrl} onChange={(e) => setCompanyUrl(e.target.value)} />
+              </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-space-md">
                 <div className="flex flex-col gap-1.5">
                   <label className="font-label-tech text-label-tech text-on-surface-variant uppercase" htmlFor="caller-name">Name / Handle *</label>
@@ -130,7 +151,7 @@ export function ContactPage() {
               </div>
               <div className="flex flex-col gap-1.5">
                 <label className="font-label-tech text-label-tech text-on-surface-variant uppercase" htmlFor="caller-email">Direct Email *</label>
-                <input id="caller-email" required type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="elena@domain.dev" className="w-full bg-surface-container-lowest text-on-surface px-space-md py-3 rounded-DEFAULT font-body-md text-body-md focus:outline-none focus:ring-2 focus:ring-primary focus:bg-surface transition-all placeholder:text-outline/60 shadow-inner" />
+                <input id="caller-email" required type="email" inputMode="email" autoComplete="email" maxLength={1024} value={email} onChange={(e) => { setEmail(e.target.value); setError((current) => current === 'Invalid email address' ? null : current) }} placeholder="elena@domain.dev" aria-invalid={error === 'Invalid email address'} className="w-full bg-surface-container-lowest text-on-surface px-space-md py-3 rounded-DEFAULT font-body-md text-body-md focus:outline-none focus:ring-2 focus:ring-primary focus:bg-surface transition-all placeholder:text-outline/60 shadow-inner" />
               </div>
               <div className="flex flex-col gap-2 pt-1">
                 <label className="font-label-tech text-label-tech text-on-surface-variant uppercase">Topic</label>

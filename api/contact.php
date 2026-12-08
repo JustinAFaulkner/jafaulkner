@@ -56,6 +56,7 @@ $name = $field($body['name'] ?? null);
 $email = $field($body['email'] ?? null);
 $organization = $field($body['organization'] ?? null);
 $message = $field($body['message'] ?? null);
+$companyUrl = $field($body['contact_company_url'] ?? null);
 $scopes = is_array($body['scopes'] ?? null) ? $body['scopes'] : [];
 
 if ($name === '' || $email === '' || $message === '') {
@@ -123,6 +124,11 @@ if ($lastAttempt !== false && (int) floor(((int) $lastAttempt) / $minInterval) =
     respond(429, ['error' => 'Too many requests. Please try again shortly.']);
 }
 @touch($lockFile);
+
+// A filled honeypot is a bot. Acknowledge it and do not call Discord.
+if ($companyUrl !== '') {
+    respond(200, ['success' => true]);
+}
 
 $status = $attempt();
 if ($status === 0) {
