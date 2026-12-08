@@ -1,0 +1,37 @@
+---
+description: Visual rules for the portfolio site
+globs: src/**/*.{tsx,css}
+alwaysApply: false
+---
+
+# Portfolio UI
+
+Dark is the default. Light mode is `data-theme="light"` on the document element, remembered in `localStorage` under `theme`. Palette channels live as `--c-*` variables in `src/index.css` and feed the Tailwind color tokens. Resting body text is `text-on-surface` (`#F5F2FF` in the dark, `#1A1428` in the light).
+
+## Hover text
+
+On a dark or purple-tinted surface, a text hover uses `text-primary-fixed-dim` (`#B8A7FF`). Do not hover to `text-primary` (`#7A5CFF`); that purple sits too close to the card and becomes hard to read. Links that are already `text-primary` may lighten to `text-primary-fixed`.
+
+In light mode the same tokens resolve to a readable violet: `text-primary-fixed-dim` is `#6A4DE6`, and `text-primary-fixed` steps darker to `#4E32C4`. Glows are a light purple wash. Do not introduce a second hover color.
+
+Gateway red, ecrypt cyan, destination green, and the center-of-gravity marker colors stay fixed. Diagram chrome (fills, paper strokes, labels, the hero blueprint blend) follows the theme.
+
+## Corners
+
+Content cards, artifact panels, and the portrait frame use `rounded-lg` (2rem). `rounded-DEFAULT` is not a real utility. The 1rem token is the class `rounded`.
+
+## Photos
+
+A photo inside a framed card fills that frame. No padding between the border and the image. Clip with `overflow-hidden` and the same radius as the card, and use `object-cover`.
+
+## Navigation
+
+The desktop side nav uses the same Material icons as the mobile bar. Do not number the items. Its width is `--nav-width`, a fluid size between the compact and roomy bars, and the monogram, icons, and labels use the matching `--nav-*` sizes. The header offset and page padding use that same width.
+
+## Page entrance
+
+Every route uses `page-focus`: the page fades in, sharpens out of a soft blur, and rises slightly. The header and side nav stay still. Do not add a different entrance per page.
+
+## Snippets
+
+Code samples in the artifact cards stay marked `(illustrative)`.

@@ -1,0 +1,734 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  color-scheme: dark;
+  --nav-width: clamp(6.75rem, 4.5rem + 3.2vw, 8.5rem);
+  --nav-mark: clamp(2.5rem, 2rem + 1vw, 3.15rem);
+  --nav-icon: clamp(1.15rem, 0.95rem + 0.45vw, 1.45rem);
+  --nav-label: clamp(0.7rem, 0.62rem + 0.18vw, 0.8125rem);
+  --nav-social: clamp(2.25rem, 1.9rem + 0.7vw, 2.65rem);
+
+  --c-tertiary-fixed-dim: 138 147 166;
+  --c-on-primary-fixed-variant: 255 255 255;
+  --c-on-tertiary-fixed-variant: 11 13 18;
+  --c-tertiary-fixed: 213 218 229;
+  --c-outline-variant: 58 52 72;
+  --c-error-container: 107 38 48;
+  --c-surface-container-high: 28 34 46;
+  --c-on-error: 255 255 255;
+  --c-on-error-container: 255 218 214;
+  --c-primary-fixed-dim: 184 167 255;
+  --c-outline: 138 147 166;
+  --c-primary-fixed: 221 214 255;
+  --c-on-surface-variant: 138 147 166;
+  --c-on-secondary: 26 19 38;
+  --c-surface-container-lowest: 8 10 15;
+  --c-on-tertiary-fixed: 11 13 18;
+  --c-error: 255 180 171;
+  --c-on-primary-fixed: 22 15 43;
+  --c-secondary: 184 167 255;
+  --c-surface-bright: 48 55 71;
+  --c-primary: 122 92 255;
+  --c-secondary-fixed: 229 222 255;
+  --c-on-primary-container: 255 255 255;
+  --c-secondary-fixed-dim: 184 167 255;
+  --c-background: 11 13 18;
+  --c-on-secondary-fixed-variant: 74 57 117;
+  --c-inverse-primary: 96 69 232;
+  --c-on-secondary-fixed: 26 19 38;
+  --c-surface-variant: 37 43 56;
+  --c-inverse-on-surface: 32 26 42;
+  --c-on-secondary-container: 229 222 255;
+  --c-on-primary: 255 255 255;
+  --c-primary-container: 96 69 232;
+  --c-surface-container-highest: 36 43 58;
+  --c-surface: 11 13 18;
+  --c-tertiary: 138 147 166;
+  --c-tertiary-container: 90 99 117;
+  --c-surface-tint: 122 92 255;
+  --c-on-background: 245 242 255;
+  --c-on-surface: 245 242 255;
+  --c-secondary-container: 37 32 56;
+  --c-surface-dim: 11 13 18;
+  --c-surface-container-low: 17 21 29;
+  --c-surface-container: 21 25 34;
+
+  --project-glow: rgba(122, 92, 255, 0.22);
+  --header-shadow: rgba(0, 0, 0, 0.4);
+  --accent-glow: rgba(122, 92, 255, 0.85);
+  --inset-glow: rgba(122, 92, 255, 0.08);
+  --arrow-glow: rgba(122, 92, 255, 0.95);
+  --card-fill: rgba(11, 13, 18, 0.78);
+  --card-edge-start: rgba(122, 92, 255, 0.78);
+  --card-edge-mid: rgba(184, 167, 255, 0.42);
+  --card-edge-end: rgba(11, 13, 18, 0.35);
+  --grid-fine: rgba(184, 167, 255, 0.035);
+  --grid-coarse: rgba(122, 92, 255, 0.022);
+  --bloom-a: rgba(122, 92, 255, 0.13);
+  --bloom-b: rgba(205, 167, 251, 0.1);
+  --bloom-c: rgba(96, 69, 232, 0.1);
+  --bloom-d: rgba(122, 92, 255, 0.06);
+  --bloom-blend: screen;
+  --hero-base: #090713;
+  --hero-bloom: rgba(105, 40, 160, 0.18);
+  --hero-blend: screen;
+  --hero-blueprint-opacity: 0.24;
+  --hero-blueprint-opacity-sm: 0.17;
+  --contact-sheen: linear-gradient(90deg, transparent 0%, rgba(122, 92, 255, 0.05) 20%, rgba(205, 167, 251, 0.85) 50%, rgba(122, 92, 255, 0.2) 78%, transparent 100%);
+  --schematic-guide: #4a4580;
+  --schematic-label: #b8a7ff;
+  --schematic-violet: #7a5cff;
+  --schematic-lilac: #cda7fb;
+  --schematic-paper: #f5f2ff;
+  --schematic-interface: #ffffff;
+  --schematic-wheel-fill: #0b0d12;
+  --schematic-dot: #9d85ff;
+  --schematic-dot-glow: #7a5cff;
+  --schematic-glow-stroke: #ffffff;
+  --schematic-glow-shadow: rgba(255, 255, 255, 0.7);
+  --schematic-sheen: #b8a7ff;
+  --schematic-sheen-hot: #ffffff;
+  --chart-grid: #6f7890;
+  --chart-grid-opacity: 0.35;
+  --chart-label: #8f98ad;
+  --chart-envelope: #8d96a814;
+}
+
+:root[data-theme='light'] {
+  color-scheme: light;
+  --c-tertiary-fixed-dim: 92 86 112;
+  --c-on-primary-fixed-variant: 61 34 168;
+  --c-on-tertiary-fixed-variant: 255 251 255;
+  --c-tertiary-fixed: 58 51 84;
+  --c-outline-variant: 138 126 168;
+  --c-error-container: 255 218 214;
+  --c-surface-container-high: 236 228 250;
+  --c-on-error: 255 255 255;
+  --c-on-error-container: 65 14 22;
+  --c-primary-fixed-dim: 106 77 230;
+  --c-outline: 110 103 132;
+  --c-primary-fixed: 78 50 196;
+  --c-on-surface-variant: 92 86 112;
+  --c-on-secondary: 255 255 255;
+  --c-surface-container-lowest: 255 251 255;
+  --c-on-tertiary-fixed: 244 241 250;
+  --c-error: 164 28 58;
+  --c-on-primary-fixed: 255 251 255;
+  --c-secondary: 106 77 230;
+  --c-surface-bright: 255 251 255;
+  --c-primary: 106 77 230;
+  --c-secondary-fixed: 78 50 196;
+  --c-on-primary-container: 26 20 40;
+  --c-secondary-fixed-dim: 106 77 230;
+  --c-background: 244 241 250;
+  --c-on-secondary-fixed-variant: 78 50 196;
+  --c-inverse-primary: 184 167 255;
+  --c-on-secondary-fixed: 255 251 255;
+  --c-surface-variant: 232 224 246;
+  --c-inverse-on-surface: 245 242 255;
+  --c-on-secondary-container: 26 20 40;
+  --c-on-primary: 255 255 255;
+  --c-primary-container: 78 50 196;
+  --c-surface-container-highest: 226 214 246;
+  --c-surface: 244 241 250;
+  --c-tertiary: 92 86 112;
+  --c-tertiary-container: 228 221 242;
+  --c-surface-tint: 106 77 230;
+  --c-on-background: 26 20 40;
+  --c-on-surface: 26 20 40;
+  --c-secondary-container: 232 224 255;
+  --c-surface-dim: 230 224 242;
+  --c-surface-container-low: 248 245 253;
+  --c-surface-container: 255 252 255;
+
+  --project-glow: rgba(176, 148, 255, 0.55);
+  --header-shadow: rgba(60, 40, 100, 0.12);
+  --accent-glow: rgba(106, 77, 230, 0.45);
+  --inset-glow: rgba(106, 77, 230, 0.12);
+  --arrow-glow: rgba(106, 77, 230, 0.55);
+  --card-fill: rgba(255, 251, 255, 0.86);
+  --card-edge-start: rgba(106, 77, 230, 0.55);
+  --card-edge-mid: rgba(196, 176, 255, 0.9);
+  --card-edge-end: rgba(244, 241, 250, 0.2);
+  --grid-fine: rgba(106, 77, 230, 0.14);
+  --grid-coarse: rgba(106, 77, 230, 0.07);
+  --bloom-a: rgba(122, 92, 255, 0.16);
+  --bloom-b: rgba(180, 150, 255, 0.22);
+  --bloom-c: rgba(106, 77, 230, 0.14);
+  --bloom-d: rgba(150, 120, 230, 0.1);
+  --bloom-blend: multiply;
+  --hero-base: #f4f1fa;
+  --hero-bloom: rgba(140, 100, 230, 0.28);
+  --hero-blend: multiply;
+  --hero-blueprint-opacity: 0.42;
+  --hero-blueprint-opacity-sm: 0.3;
+  --contact-sheen: linear-gradient(90deg, transparent 0%, rgba(122, 92, 255, 0.08) 20%, rgba(186, 160, 255, 0.95) 50%, rgba(122, 92, 255, 0.28) 78%, transparent 100%);
+  --schematic-guide: #a894d4;
+  --schematic-label: #5b3fd4;
+  --schematic-violet: #6a4de6;
+  --schematic-lilac: #8b6cf0;
+  --schematic-paper: #2a2140;
+  --schematic-interface: #1a1428;
+  --schematic-wheel-fill: #fffbff;
+  --schematic-dot: #6a4de6;
+  --schematic-dot-glow: #6a4de6;
+  --schematic-glow-stroke: #6a4de6;
+  --schematic-glow-shadow: rgba(106, 77, 230, 0.45);
+  --schematic-sheen: #c4b0ff;
+  --schematic-sheen-hot: #ddd4ff;
+  --chart-grid: #8a7eae;
+  --chart-grid-opacity: 0.55;
+  --chart-label: #5c5670;
+  --chart-envelope: #6a4de61a;
+}
+
+@layer base {
+  html, body {
+    margin: 0;
+    padding: 0;
+  }
+  body {
+    overscroll-behavior: none;
+    overflow-x: clip;
+  }
+  main > :first-child {
+    margin-top: 0 !important;
+  }
+  main > :last-child {
+    margin-bottom: 0 !important;
+  }
+}
+
+::-webkit-scrollbar {
+  display: none;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+.project-glow {
+  position: relative;
+}
+
+.project-glow::after {
+  content: "";
+  position: absolute;
+  inset: 1px;
+  border-radius: inherit;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 280ms ease;
+  background: radial-gradient(
+    540px circle at var(--mx, 50%) var(--my, 30%),
+    var(--project-glow),
+    transparent 58%
+  );
+  z-index: 0;
+}
+
+.project-glow:hover::after {
+  opacity: 1;
+}
+
+.artifact-card:hover .artifact-title {
+  color: rgb(var(--c-primary-fixed-dim));
+}
+
+.artifact-card:has(.artifact-panel:hover) .artifact-title {
+  color: rgb(var(--c-on-surface));
+}
+
+@keyframes lane-fall {
+  0% {
+    transform: translateY(-16px);
+    opacity: 0;
+  }
+  18% {
+    opacity: 1;
+  }
+  78% {
+    opacity: 1;
+  }
+  100% {
+    transform: translateY(112px);
+    opacity: 0;
+  }
+}
+
+.lane-note {
+  animation: lane-fall 4.8s linear infinite;
+}
+
+@keyframes page-focus {
+  from { opacity: 0; filter: blur(10px); transform: translateY(0.35rem); }
+  to { opacity: 1; filter: blur(0); transform: none; }
+}
+
+.page-focus { animation: page-focus 560ms cubic-bezier(0.22, 1, 0.36, 1) both; }
+
+@media (prefers-reduced-motion: reduce) {
+  .system-card-surface:not(.system-card-surface--plain)::before,
+  .system-card-surface:not(.system-card-surface--plain)::after {
+    animation: none;
+  }
+
+  .project-glow::after {
+    transition: none;
+  }
+
+  .lane-note,
+  .page-focus {
+    animation: none;
+  }
+
+  .schematic-draw {
+    stroke-dashoffset: 0;
+    transition: none;
+  }
+
+  .schematic-fade {
+    opacity: var(--o, 1);
+  }
+
+  .schematic-route-pulse {
+    display: none;
+  }
+
+  .schematic-sheen,
+  .schematic-wheel-card.is-hit {
+    animation: none;
+  }
+}
+
+.material-symbols-outlined {
+  font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 24;
+}
+
+.schematic {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 640 / 300;
+  overflow: hidden;
+  background: transparent;
+}
+
+.system-card-surface:not(.system-card-surface--plain) {
+  position: relative;
+  isolation: isolate;
+}
+
+.system-card-surface:not(.system-card-surface--plain)::before,
+.system-card-surface:not(.system-card-surface--plain)::after {
+  content: '';
+  position: absolute;
+  inset: -3%;
+  pointer-events: none;
+  z-index: 0;
+  -webkit-mask-image: radial-gradient(ellipse 68% 78% at 50% 50%, #000 12%, rgba(0, 0, 0, 0.96) 38%, rgba(0, 0, 0, 0.48) 66%, transparent 94%);
+  mask-image: radial-gradient(ellipse 68% 78% at 50% 50%, #000 12%, rgba(0, 0, 0, 0.96) 38%, rgba(0, 0, 0, 0.48) 66%, transparent 94%);
+  -webkit-mask-repeat: no-repeat;
+  mask-repeat: no-repeat;
+  -webkit-mask-size: 100% 100%;
+  mask-size: 100% 100%;
+}
+
+.system-card-surface:not(.system-card-surface--plain) > * {
+  position: relative;
+  z-index: 1;
+}
+
+.system-card-surface:not(.system-card-surface--plain)::before {
+  background-image:
+    linear-gradient(var(--grid-fine) 1px, transparent 1px),
+    linear-gradient(90deg, var(--grid-fine) 1px, transparent 1px),
+    linear-gradient(var(--grid-coarse) 1px, transparent 1px),
+    linear-gradient(90deg, var(--grid-coarse) 1px, transparent 1px);
+  background-size: 32px 32px, 32px 32px, 112px 112px, 112px 112px;
+  background-position: 0 0, 0 0, 16px 20px, 16px 20px;
+  opacity: 0.46;
+  transform: rotate(-0.35deg);
+  animation: system-card-grid-drift 24s ease-in-out infinite alternate;
+}
+
+.system-card-surface:not(.system-card-surface--plain)::after {
+  background:
+    radial-gradient(circle at 16% 52%, var(--bloom-a) 0, transparent 30%),
+    radial-gradient(ellipse at 53% 26%, var(--bloom-b) 0, transparent 34%),
+    radial-gradient(circle at 82% 68%, var(--bloom-c) 0, transparent 28%),
+    radial-gradient(ellipse at 42% 88%, var(--bloom-d) 0, transparent 38%);
+  filter: blur(30px);
+  mix-blend-mode: var(--bloom-blend);
+  opacity: 0.78;
+  transform: translate3d(-1%, 1%, 0);
+  animation: system-card-bloom-drift 18s ease-in-out infinite alternate;
+}
+
+.schematic svg {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  width: 100%;
+  height: 100%;
+}
+
+.schematic-guide {
+  stroke: var(--schematic-guide);
+}
+
+.schematic-label {
+  fill: var(--schematic-label);
+  stroke: none;
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
+  font-size: 13px;
+  letter-spacing: 0.8px;
+}
+
+.schematic-label-sm {
+  font-size: 11px;
+  letter-spacing: 0.6px;
+}
+
+.schematic-caption {
+  font-size: 9px;
+  letter-spacing: 0.45px;
+}
+
+.schematic-violet {
+  stroke: var(--schematic-violet);
+}
+
+.schematic-lilac {
+  stroke: var(--schematic-lilac);
+}
+
+.schematic-paper {
+  stroke: var(--schematic-paper);
+}
+
+.schematic-halo {
+  opacity: 0.12;
+}
+
+.schematic-interface-label {
+  fill: var(--schematic-interface);
+}
+
+.schematic-gateway-halo {
+  opacity: 0.18;
+  stroke-width: 5;
+}
+
+@keyframes schematic-dot-travel {
+  0% {
+    offset-distance: 0%;
+    opacity: 0;
+  }
+  10% {
+    opacity: 1;
+  }
+  85% {
+    opacity: 1;
+  }
+  100% {
+    offset-distance: 100%;
+    opacity: 0;
+  }
+}
+
+@keyframes schematic-dot-pulse {
+  0%,
+  100% {
+    filter: drop-shadow(0 0 3px currentColor) drop-shadow(0 0 8px currentColor);
+  }
+  50% {
+    filter: drop-shadow(0 0 6px currentColor) drop-shadow(0 0 16px currentColor);
+  }
+}
+
+.schematic-flow-dot {
+  animation: schematic-dot-travel 2.4s linear 1 both, schematic-dot-pulse 1s ease-in-out infinite;
+}
+
+.schematic-flow-dot-request {
+  offset-path: path('M164 144h78');
+  fill: var(--schematic-dot);
+  color: var(--schematic-dot-glow);
+}
+
+.schematic-flow-dot-tenant {
+  offset-path: path('M382 144h88');
+}
+
+.contact-sheen {
+  transform: translateX(-140%) skewX(-18deg);
+  background: var(--contact-sheen);
+}
+
+.group:hover .contact-arrow {
+  filter: drop-shadow(0 0 6px var(--arrow-glow));
+}
+
+.group:hover .contact-sheen {
+  animation: contact-sheen-sweep 680ms cubic-bezier(0.45, 0, 0.25, 1) 1 both;
+}
+
+@keyframes contact-sheen-sweep {
+  from {
+    transform: translateX(-140%) skewX(-18deg);
+  }
+  to {
+    transform: translateX(340%) skewX(-18deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .group:hover .contact-sheen {
+    animation: none;
+  }
+}
+
+.schematic-sheen {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: schematic-sheen-sweep 900ms cubic-bezier(0.45, 0, 0.25, 1) 1 both;
+}
+
+.schematic-sheen-request {
+  --sheen-distance: 200px;
+}
+
+.schematic-sheen-routing {
+  --sheen-distance: 220px;
+}
+
+@keyframes schematic-sheen-sweep {
+  0% {
+    transform: translateX(0) skewX(-18deg);
+    opacity: 0;
+  }
+  20% {
+    opacity: 1;
+  }
+  80% {
+    opacity: 1;
+  }
+  100% {
+    transform: translateX(var(--sheen-distance)) skewX(-18deg);
+    opacity: 0;
+  }
+}
+
+.schematic-routing-glow {
+  stroke: var(--schematic-glow-stroke);
+  opacity: 0;
+  filter: drop-shadow(0 0 10px var(--schematic-glow-shadow));
+  transition: opacity 0.6s ease;
+}
+
+.schematic-routing-glow.is-active {
+  opacity: 0.32;
+}
+
+.schematic-tenant-text {
+  transition: fill 0.45s ease;
+}
+
+.schematic-tenant-text.is-resolved {
+  fill: var(--tenant);
+}
+
+.schematic-tenant-text.is-pending {
+  fill: var(--schematic-interface);
+}
+
+.schematic-wheel {
+  filter: drop-shadow(0 0 2px rgba(11, 218, 81, 0.22));
+}
+
+.schematic-wheel-card {
+  stroke: currentColor;
+  transition: color 0.45s ease;
+}
+
+.schematic-wheel-fill {
+  fill: var(--schematic-wheel-fill);
+  stroke: none;
+}
+
+.schematic-wheel-fill.schematic-fade {
+  transition: fill 0.35s ease;
+}
+
+.is-open .schematic-wheel-fill.schematic-fade {
+  transition: opacity 0.85s cubic-bezier(0.22, 0.61, 0.36, 1) var(--d, 0s), fill 0.35s ease;
+}
+
+.schematic-wheel-text {
+  fill: currentColor;
+}
+
+.schematic-wheel-text.schematic-fade {
+  transition: fill 0.35s ease;
+}
+
+.is-open .schematic-wheel-text.schematic-fade {
+  transition: opacity 0.85s cubic-bezier(0.22, 0.61, 0.36, 1) var(--d, 0s), fill 0.35s ease;
+}
+
+.schematic-wheel-card.is-hit {
+  animation: schematic-wheel-hit 0.7s ease-in-out 2;
+}
+
+.schematic-wheel-card.is-hit .schematic-wheel-fill {
+  fill: currentColor;
+}
+
+.schematic-wheel-card.is-hit .schematic-wheel-text {
+  fill: #0b0d12;
+}
+
+:root[data-theme='light'] .schematic-wheel-text {
+  fill: color-mix(in srgb, currentColor 62%, #1a1428);
+}
+
+:root[data-theme='light'] .schematic-wheel-card.is-hit .schematic-wheel-text {
+  fill: #0b0d12;
+}
+
+:root[data-theme='light'] .schematic-tenant-text.is-resolved {
+  fill: color-mix(in srgb, var(--tenant) 70%, #1a1428);
+}
+
+.signal-ink {
+  color: var(--signal);
+}
+
+:root[data-theme='light'] .signal-ink {
+  color: color-mix(in srgb, var(--signal) 58%, #1a1428);
+}
+
+.cog-grid {
+  stroke: var(--chart-grid);
+  opacity: var(--chart-grid-opacity);
+}
+
+.cog-axis {
+  fill: var(--chart-label);
+}
+
+.cog-envelope {
+  fill: var(--chart-envelope);
+}
+
+@keyframes schematic-wheel-hit {
+  0%,
+  100% {
+    filter: drop-shadow(0 0 3px currentColor);
+  }
+  50% {
+    filter: drop-shadow(0 0 14px currentColor);
+  }
+}
+
+.schematic-draw {
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+}
+
+.is-open .schematic-draw {
+  stroke-dashoffset: 0;
+  transition: stroke-dashoffset calc(var(--t, 0.8s)) cubic-bezier(0.6, 0, 0.2, 1) var(--d, 0s);
+}
+
+.schematic-fade {
+  opacity: 0;
+}
+
+.is-open .schematic-fade {
+  opacity: var(--o, 1);
+  transition: opacity 0.85s cubic-bezier(0.22, 0.61, 0.36, 1) var(--d, 0s);
+}
+
+.schematic-route-pulse {
+  visibility: hidden;
+  stroke: none;
+}
+
+.is-open .schematic-route-pulse {
+  visibility: visible;
+}
+
+@keyframes system-card-bloom-drift {
+  0% {
+    background-position: 0% 0%, 0% 0%, 0% 0%, 0% 0%;
+    transform: translate3d(-1%, 1%, 0);
+  }
+  50% {
+    background-position: 8% -4%, -5% 7%, 6% 3%, -4% -6%;
+  }
+  100% {
+    background-position: -4% 6%, 7% 2%, -7% -5%, 5% 8%;
+    transform: translate3d(1%, -1%, 0);
+  }
+}
+
+@keyframes system-card-grid-drift {
+  0% {
+    background-position: 0 0, 0 0, 16px 20px, 16px 20px;
+    opacity: 0.32;
+  }
+  50% {
+    background-position: 10px -6px, -6px 10px, 24px 12px, 8px 28px;
+    opacity: 0.52;
+  }
+  100% {
+    background-position: -8px 8px, 8px -8px, 6px 30px, 28px 6px;
+    opacity: 0.38;
+  }
+}
+
+.hero {
+  overflow: hidden;
+  background:
+    radial-gradient(
+      ellipse at 80% 80%,
+      var(--hero-bloom),
+      transparent 65%
+    ),
+    var(--hero-base);
+}
+
+.hero-blueprint {
+  height: 100%;
+  width: auto;
+  max-width: none;
+  object-fit: contain;
+  object-position: right center;
+  opacity: var(--hero-blueprint-opacity);
+  mix-blend-mode: var(--hero-blend);
+}
+
+@media (max-width: 640px) {
+  .hero-blueprint {
+    right: -28%;
+    opacity: var(--hero-blueprint-opacity-sm);
+  }
+}
+
+@layer utilities {
+  [class~='bg-surface-container-low'],
+  [class~='bg-surface-container'],
+  [class~='bg-surface-container-high'] {
+    background: linear-gradient(var(--card-fill), var(--card-fill)) padding-box,
+      linear-gradient(135deg, var(--card-edge-start), var(--card-edge-mid), var(--card-edge-end)) border-box;
+    border: 1px solid transparent;
+    backdrop-filter: blur(14px) saturate(125%);
+  }
+}

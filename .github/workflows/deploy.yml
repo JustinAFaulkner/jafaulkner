@@ -1,0 +1,228 @@
+# Push to develop deploys the dev site. Push to main deploys production.
+# Rollback is manual: Actions tab, this workflow, action is rollback only.
+# A pull request does not upload anything.
+#
+# Repository secrets (names only; values stay in GitHub):
+#   DEPLOY_HOST
+#   DEPLOY_USER
+#   DEPLOY_SSH_KEY            passphrase-free ed25519 private key, full PEM
+#   DEPLOY_SSH_PORT           optional, default 22
+#   DEPLOY_DEV_SITE_PATH
+#   DEPLOY_DEV_API_PATH
+#   DEPLOY_PROD_SITE_PATH
+#   DEPLOY_PROD_API_PATH
+#
+# This site's build reads no VITE_ variables. The contact form posts to
+# /api/contact.php on the host that served the page. VITE_API_BASE stays unset.
+# Do not commit api/contact-secrets.php.
+#
+# Paths are those secrets. This file does not name a document root.
+# Dev and production site paths must be different directories on the same host.
+# The API path secrets must differ from each other and from both site paths.
+# A nested API is allowed. Give the two API directories different basenames
+# so their previous copies do not land on one path. A nested backup is named
+# after the outer folder, so this site does not share dev-previous or
+# api-dev-previous with another site in the same parent directory:
+#   prod site  .../htdocs/jafaulkner              -> .../htdocs/jafaulkner-previous
+#   prod api   .../htdocs/jafaulkner/api          -> .../htdocs/jafaulkner-api-previous
+#   dev site   .../htdocs/jafaulkner/dev          -> .../htdocs/jafaulkner-dev-previous
+#   dev api    .../htdocs/jafaulkner/dev/api-dev  -> .../htdocs/jafaulkner-api-dev-previous
+# The dev API has to sit inside the dev document root. public/.htaccess
+# rewrites /api/ to api-dev/ only when DOCUMENT_ROOT/api-dev/contact.php
+# exists. A sibling .../jafaulkner/api-dev is outside that document root,
+# so the dev site cannot serve it. A develop push does not write the
+# production api directory. The site upload never writes api/ or api-dev/.
+#
+# The dev upload does not receive resources/. Images in public/ are part of
+# the built site and are uploaded. Only assets/ is deleted and replaced.
+# Before an upload, the live site and API are copied to sibling previous
+# directories that are not inside a deployed site. Rollback puts that one
+# copy back. Create the live directories yourself. Do not create the
+# -previous directories. Put contact-secrets.php in each API directory by
+# hand before the first deploy. Append only the deploy public key to
+# authorized_keys.
+#
+# A push to main is the production confirmation. The workflow sets
+# CONFIRMATION=deploy-production only for that push. A production rollback
+# still requires the Actions field to be exactly deploy-production.
+# An empty confirmation is falsy, so the push check has to come first or a
+# rollback started from main would confirm itself.
+
+name: Deploy
+
+on:
+  push:
+    branches:
+      - develop
+      - main
+  workflow_dispatch:
+    inputs:
+      target:
+        description: Roll back this target to its previous copy
+        required: true
+        type: choice
+        options:
+          - dev
+          - production
+      confirmation:
+        description: Type deploy-production to roll back production. Leave blank for dev.
+        required: false
+        type: string
+        default: ''
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-${{ github.event_name == 'workflow_dispatch' && github.event.inputs.target || (github.ref_name == 'main' && 'production' || 'dev') }}
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: ${{ github.event_name == 'workflow_dispatch' && format('rollback {0}', github.event.inputs.target) || format('deploy {0}', github.ref_name == 'main' && 'production' || 'dev') }}
+    if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      ACTION: ${{ github.event_name == 'workflow_dispatch' && 'rollback' || 'deploy' }}
+      TARGET: ${{ github.event_name == 'workflow_dispatch' && github.event.inputs.target || (github.ref_name == 'main' && 'production' || 'dev') }}
+      CONFIRMATION: ${{ github.event_name == 'push' && github.ref_name == 'main' && 'deploy-production' || github.event.inputs.confirmation }}
+      DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+      DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
+      DEPLOY_SSH_PORT: ${{ secrets.DEPLOY_SSH_PORT }}
+      DEPLOY_DEV_SITE_PATH: ${{ secrets.DEPLOY_DEV_SITE_PATH }}
+      DEPLOY_DEV_API_PATH: ${{ secrets.DEPLOY_DEV_API_PATH }}
+      DEPLOY_PROD_SITE_PATH: ${{ secrets.DEPLOY_PROD_SITE_PATH }}
+      DEPLOY_PROD_API_PATH: ${{ secrets.DEPLOY_PROD_API_PATH }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Check target and remote paths
+        run: |
+          set -euo pipefail
+          set +x
+          GUARD_OUT_DIR="${RUNNER_TEMP}/deploy-guard"
+          {
+            echo "GUARD_OUT_DIR<<EOF"
+            printf '%s\n' "$GUARD_OUT_DIR"
+            echo "EOF"
+          } >> "$GITHUB_ENV"
+          export GUARD_OUT_DIR
+          scripts/deploy/guard.sh
+          {
+            echo "DEPLOY_SSH_PORT<<EOF"
+            head -n 1 "$GUARD_OUT_DIR/ssh_port"
+            echo "EOF"
+          } >> "$GITHUB_ENV"
+        env:
+          DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+
+      - name: Install deploy key
+        run: scripts/deploy/install-key.sh
+        env:
+          DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+
+      - name: Open SSH
+        run: |
+          set -euo pipefail
+          set +x
+          if ! command -v rsync >/dev/null; then
+            sudo apt-get update
+            sudo apt-get install -y rsync
+          fi
+          install -m 700 -d "$HOME/.ssh"
+          touch "$HOME/.ssh/known_hosts"
+          chmod 644 "$HOME/.ssh/known_hosts"
+          port="${DEPLOY_SSH_PORT:-22}"
+          before="$(wc -c < "$HOME/.ssh/known_hosts")"
+          ssh-keyscan -H -T 10 -p "$port" "$DEPLOY_HOST" >> "$HOME/.ssh/known_hosts"
+          after="$(wc -c < "$HOME/.ssh/known_hosts")"
+          if [ "$after" -le "$before" ]; then
+            echo "Could not collect a host key. No upload was started." >&2
+            exit 1
+          fi
+          {
+            echo "DEPLOY_RSH<<EOF"
+            echo "ssh -i $HOME/.ssh/portfolio_deploy -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=yes -o ConnectTimeout=20 -p $port"
+            echo "EOF"
+            echo "DEPLOY_REMOTE_PREFIX<<EOF"
+            echo "${DEPLOY_USER}@${DEPLOY_HOST}"
+            echo "EOF"
+          } >> "$GITHUB_ENV"
+
+      - name: Check remote rsync and secrets
+        id: preflight
+        run: |
+          set -euo pipefail
+          set +x
+          scripts/deploy/remote-check.sh rsync
+          scripts/deploy/remote-check.sh secrets-before "$GUARD_OUT_DIR/api_path"
+
+      - uses: actions/setup-node@v7
+        if: env.ACTION == 'deploy'
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: package-lock.json
+
+      - name: Install site dependencies
+        if: env.ACTION == 'deploy'
+        run: npm ci
+
+      - name: Build site
+        if: env.ACTION == 'deploy'
+        run: |
+          set -euo pipefail
+          set +x
+          unset VITE_API_BASE
+          scripts/deploy/check-frontend-env.sh
+          npm run build
+          scripts/deploy/check-frontend-build.sh dist
+
+      - name: Stage API runtime
+        if: env.ACTION == 'deploy'
+        run: |
+          set -euo pipefail
+          set +x
+          scripts/deploy/prepare-api.sh api "$RUNNER_TEMP/api-stage"
+
+      - name: Save the current site and API
+        if: env.ACTION == 'deploy'
+        run: |
+          set -euo pipefail
+          set +x
+          scripts/deploy/sync.sh snapshot --guard-dir "$GUARD_OUT_DIR"
+
+      - name: Upload API runtime
+        if: env.ACTION == 'deploy'
+        run: |
+          set -euo pipefail
+          set +x
+          scripts/deploy/sync.sh api "$RUNNER_TEMP/api-stage" "@$GUARD_OUT_DIR/api_path" "$GITHUB_WORKSPACE/api"
+
+      - name: Upload site build
+        if: env.ACTION == 'deploy'
+        run: |
+          set -euo pipefail
+          set +x
+          scripts/deploy/sync.sh frontend "$GITHUB_WORKSPACE/dist" "@$GUARD_OUT_DIR/site_path"
+
+      - name: Roll back the last deploy
+        if: env.ACTION == 'rollback'
+        run: |
+          set -euo pipefail
+          set +x
+          scripts/deploy/sync.sh rollback --guard-dir "$GUARD_OUT_DIR"
+
+      - name: Confirm secrets remain
+        if: always() && steps.preflight.outcome == 'success'
+        run: |
+          set -euo pipefail
+          set +x
+          scripts/deploy/remote-check.sh secrets-after "$GUARD_OUT_DIR/api_path"
+
+      - name: Remove deploy key
+        if: always()
+        run: rm -f "$HOME/.ssh/portfolio_deploy"

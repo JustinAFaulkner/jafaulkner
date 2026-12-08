@@ -1,0 +1,4 @@
+# The webhook URL is PHP source on disk. Do not serve it over HTTP.
+<Files "contact-secrets.php">
+  Require all denied
+</Files>

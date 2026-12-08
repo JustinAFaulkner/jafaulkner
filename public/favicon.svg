@@ -1,0 +1,114 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<svg
+   width="1254"
+   height="1254"
+   viewBox="0 0 1254 1254"
+   role="img"
+   aria-label="Justin Faulkner connected JF monogram"
+   version="1.1"
+   id="svg11"
+   sodipodi:docname="favicon.svg"
+   inkscape:export-filename="favicon.png"
+   inkscape:export-xdpi="76.559998"
+   inkscape:export-ydpi="76.559998"
+   inkscape:version="1.4.2 (f4327f4, 2025-05-13)"
+   xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape"
+   xmlns:sodipodi="http://sodipodi.sourceforge.net/DTD/sodipodi-0.dtd"
+   xmlns="http://www.w3.org/2000/svg"
+   xmlns:svg="http://www.w3.org/2000/svg">
+  <sodipodi:namedview
+     id="namedview11"
+     pagecolor="#ffffff"
+     bordercolor="#000000"
+     borderopacity="0.25"
+     inkscape:showpageshadow="2"
+     inkscape:pageopacity="0.0"
+     inkscape:pagecheckerboard="0"
+     inkscape:deskcolor="#d1d1d1"
+     inkscape:zoom="0.93062201"
+     inkscape:cx="627"
+     inkscape:cy="627"
+     inkscape:window-width="2560"
+     inkscape:window-height="1369"
+     inkscape:window-x="4472"
+     inkscape:window-y="-8"
+     inkscape:window-maximized="1"
+     inkscape:current-layer="svg11" />
+  <title
+     id="title1">Justin Faulkner JF favicon</title>
+  <defs
+     id="defs10">
+    <linearGradient
+       id="g0"
+       x1="15%"
+       y1="0%"
+       x2="80%"
+       y2="100%">
+      <stop
+         offset="0%"
+         stop-color="#BE8BFB"
+         id="stop1" />
+      <stop
+         offset="22%"
+         stop-color="#C598FB"
+         id="stop2" />
+      <stop
+         offset="48%"
+         stop-color="#9B56FC"
+         id="stop3" />
+      <stop
+         offset="72%"
+         stop-color="#863BFC"
+         id="stop4" />
+      <stop
+         offset="100%"
+         stop-color="#7C2FFD"
+         id="stop5" />
+    </linearGradient>
+    <linearGradient
+       id="g1"
+       x1="15%"
+       y1="0%"
+       x2="80%"
+       y2="100%">
+      <stop
+         offset="0%"
+         stop-color="#CDA7FB"
+         id="stop6" />
+      <stop
+         offset="22%"
+         stop-color="#C79DFB"
+         id="stop7" />
+      <stop
+         offset="48%"
+         stop-color="#B077FB"
+         id="stop8" />
+      <stop
+         offset="72%"
+         stop-color="#9C59FC"
+         id="stop9" />
+      <stop
+         offset="100%"
+         stop-color="#8338FC"
+         id="stop10" />
+    </linearGradient>
+  </defs>
+  <rect
+     x="178.341"
+     y="205.20474"
+     width="893.01984"
+     height="893.01984"
+     rx="202.33815"
+     fill="#0b0915"
+     stroke="#7844e6"
+     stroke-width="10.245"
+     id="rect10" />
+  <path
+     d="M 1058 420 L 715 420 L 526 595 L 525 594 L 525 559 L 646 446 L 646 267 L 645 266 L 598 301 L 576 316 L 561 328 L 557 330 L 542 342 L 538 344 L 523 356 L 519 358 L 504 370 L 500 372 L 477 390 L 473 392 L 472 394 L 472 698 L 470 700 L 306 700 L 299 707 L 290 719 L 284 725 L 194 833 L 195 834 L 508 834 L 554 785 L 554 784 L 619 714 L 629 702 L 653 677 L 654 675 L 654 548 L 656 546 L 948 546 L 956 539 L 962 531 L 1003 485 L 1035 447 L 1043 439 L 1048 432 L 1056 424 Z"
+     fill="url(#g0)"
+     id="path10" />
+  <path
+     d="M 985 611 L 748 611 L 432 961 L 433 962 L 618 962 L 705 869 L 705 868 L 719 854 L 719 853 L 731 841 L 731 840 L 745 826 L 745 825 L 759 811 L 760 809 L 760 729 L 762 727 L 883 727 L 892 718 L 919 686 L 958 643 L 973 625 L 982 616 Z"
+     fill="url(#g1)"
+     id="path11" />
+</svg>
