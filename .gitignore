@@ -2,6 +2,10 @@ node_modules/
 dist/
 .env
 api/contact-secrets.php
+test-results/
+playwright-report/
+blob-report/
+playwright/.cache/
 vite.config.js.timestamp-*.mjs
 vite.config.mjs.timestamp-*.mjs
 vite.config.cjs.timestamp-*.mjs
