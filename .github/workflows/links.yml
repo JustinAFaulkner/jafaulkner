@@ -1,0 +1,25 @@
+# Weekly check of outbound URLs in the site source.
+# This is not a pull request check. A third-party timeout should not block a merge.
+
+name: Links
+
+on:
+  schedule:
+    - cron: '0 13 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  links:
+    name: Outbound links
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: lycheeverse/lychee-action@v2.9.0
+        with:
+          fail: true
+          args: --max-retries 1 --extensions html,tsx --root-dir public src index.html
