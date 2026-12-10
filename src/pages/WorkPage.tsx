@@ -5,6 +5,7 @@ import { CodeSnippet } from '../components/CodeSnippet'
 import { EncryptionSchematic, PaymentGatewaySchematic } from '../components/SystemSchematics'
 import { WeightBalanceExample } from '../components/WeightBalanceExample'
 import { trackGlow } from '../lib/trackGlow'
+import { heroBlueprint } from '../heroBlueprint'
 
 interface ProjectData {
   id: string
@@ -189,7 +190,11 @@ export function WorkPage() {
 
         {/* Hero Section */}
         <section className="hero w-full pt-12 pb-16 relative isolate">
-          <img src="/images/Violet_geometric_blueprint_on_transparency.png" alt="" aria-hidden="true" className="hero-blueprint absolute inset-y-0 right-0 -z-10 pointer-events-none select-none" />
+          <picture className="contents">
+            <source type="image/avif" srcSet={heroBlueprint.avif} sizes={heroBlueprint.sizes} />
+            <source type="image/webp" srcSet={heroBlueprint.webp} sizes={heroBlueprint.sizes} />
+            <img src={heroBlueprint.src} alt="" aria-hidden="true" width={heroBlueprint.width} height={heroBlueprint.height} fetchPriority="high" className="hero-blueprint absolute inset-y-0 right-0 -z-10 pointer-events-none select-none" />
+          </picture>
           <div className="max-w-[1280px] mx-auto px-margin-mobile md:px-margin flex flex-col justify-start relative">
             <header className="flex flex-col items-start gap-space-sm max-w-5xl mb-space-xl">
               <h1 className="font-display-hero text-headline-lg-mobile md:text-display-hero text-on-surface tracking-tight mt-space-xs">
@@ -230,8 +235,12 @@ export function WorkPage() {
             <div className="lg:col-span-4 relative group">
               <div className="project-glow relative overflow-hidden rounded-lg bg-surface-container-low shadow-2xl" onMouseMove={trackGlow}>
                 <div className="relative aspect-square lg:aspect-[4/5]">
-                  <img src="/images/justin-faulkner.jpg?v=2" alt="Justin Faulkner" className="absolute inset-0 h-full w-full object-cover object-[center_18%]" />
-                  <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-surface-container-lowest via-surface-container-lowest/10 to-transparent"></div>
+                  <picture className="absolute inset-0">
+                    <source type="image/avif" srcSet="/images/justin-faulkner-362.avif 362w, /images/justin-faulkner-724.avif 724w, /images/justin-faulkner-819.avif 819w" sizes="(min-width: 1024px) 362px, 92vw" />
+                    <source type="image/webp" srcSet="/images/justin-faulkner-362.webp 362w, /images/justin-faulkner-724.webp 724w, /images/justin-faulkner-819.webp 819w" sizes="(min-width: 1024px) 362px, 92vw" />
+                    <img src="/images/justin-faulkner-724.webp" alt="Justin Faulkner" width={819} height={1024} decoding="async" className="h-full w-full object-cover object-[center_18%]" />
+                  </picture>
+                  <div className="portrait-scrim pointer-events-none absolute inset-0"></div>
                 </div>
               </div>
             </div>
@@ -257,7 +266,7 @@ export function WorkPage() {
             {/* Title bar */}
             <div className="flex items-center justify-between gap-2 px-space-md py-2.5 bg-surface-container-highest/40 border-b border-outline-variant/20 relative z-10">
               <div className="flex items-center gap-2 min-w-0">
-                <span className="material-symbols-outlined text-primary text-[18px]">settings_application</span>
+                <span className="material-symbols-outlined text-primary text-[18px]">settings</span>
               </div>
               <div className="flex items-center gap-1 shrink-0">
                 <span className="w-4 h-4 rounded-sm bg-surface-container-high flex items-center justify-center text-outline text-[10px] font-bold">_</span>
