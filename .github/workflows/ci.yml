@@ -70,7 +70,9 @@ jobs:
 
   smoke:
     name: Route smoke
-    runs-on: ubuntu-latest
+    # ubuntu-latest is 26.04. That image dropped the font packages
+    # Playwright's install --with-deps still asks apt to install.
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
