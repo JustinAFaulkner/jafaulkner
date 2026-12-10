@@ -178,7 +178,7 @@ jobs:
           scripts/deploy/check-frontend-env.sh
           npm run build
           scripts/deploy/check-frontend-build.sh dist
-          scripts/ci/check-discovery.sh dist
+          bash scripts/ci/check-discovery.sh dist
 
       - name: Stage API runtime
         if: env.ACTION == 'deploy'
