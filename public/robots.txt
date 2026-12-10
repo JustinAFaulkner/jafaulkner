@@ -1,0 +1,5 @@
+# Pages are public. The contact endpoint is not a page.
+User-agent: *
+Disallow: /api/
+
+Sitemap: https://jafaulkner.com/sitemap.xml

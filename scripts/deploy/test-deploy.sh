@@ -935,6 +935,11 @@ if grep -q '/index.html' "$root/public/.htaccess" && grep -q 'RewriteBase /' "$r
 else
   fail "site htaccess falls client routes back to index.html"
 fi
+if grep -q 'R=404' "$root/public/.htaccess" && grep -q 'well-known' "$root/public/.htaccess"; then
+  pass "site htaccess 404s a missing crawler file"
+else
+  fail "site htaccess 404s a missing crawler file"
+fi
 if grep -q 'contact-secrets.php' "$root/api/.htaccess"; then
   pass "API htaccess denies the webhook file"
 else

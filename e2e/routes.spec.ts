@@ -19,6 +19,28 @@ for (const route of routes) {
   })
 }
 
+test('discovery files are not the app shell', async ({ request }) => {
+  const robots = await request.get('/robots.txt')
+  expect(robots.status()).toBe(200)
+  const robotsText = await robots.text()
+  expect(robotsText).toContain('User-agent: *')
+  expect(robotsText).not.toContain('<html')
+
+  const llms = await request.get('/llms.txt')
+  expect(llms.status()).toBe(200)
+  const llmsText = await llms.text()
+  expect(llmsText).toMatch(/^#\s+\S/m)
+  expect(llmsText).toMatch(/\[[^\]]+\]\([^)]+\)/)
+  expect(llmsText.length).toBeGreaterThanOrEqual(50)
+  expect(llmsText).not.toContain('<html')
+
+  const sitemap = await request.get('/sitemap.xml')
+  expect(sitemap.status()).toBe(200)
+  const xml = await sitemap.text()
+  expect(xml).toContain('https://jafaulkner.com/contact')
+  expect(xml).not.toContain('<html')
+})
+
 test('theme toggle switches to light', async ({ page }) => {
   await page.goto('/')
   await expect(page.locator('html')).not.toHaveAttribute('data-theme', 'light')

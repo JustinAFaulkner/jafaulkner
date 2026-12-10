@@ -12,6 +12,11 @@
   RewriteCond %{REQUEST_FILENAME} -d
   RewriteRule ^ - [L]
 
+  # Crawler and agent files have to be real files. The client fallback would
+  # answer a missing one with index.html and a 200, which Lighthouse reads
+  # as an invalid robots.txt, llms.txt, or ARD manifest.
+  RewriteRule ^(?:robots\.txt|llms\.txt|sitemap\.xml|\.well-known/(?:ard|ai-catalog)\.json)$ - [R=404,L]
+
   RewriteCond %{REQUEST_URI} !^/index\.html$
   RewriteRule ^ /index.html [L]
 </IfModule>

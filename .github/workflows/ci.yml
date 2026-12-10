@@ -51,6 +51,7 @@ jobs:
           unset VITE_API_BASE
           npm run build
           scripts/deploy/check-frontend-build.sh dist
+          scripts/ci/check-discovery.sh dist
 
   contact:
     name: Contact endpoint
