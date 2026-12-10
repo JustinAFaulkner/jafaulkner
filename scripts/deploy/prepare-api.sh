@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# Copy the contact API into a temp directory.
-# This API is one PHP file. It has no Composer project and no vendor tree.
+# Copy the API into a temp directory.
+# contact.php sends the contact form. mcp.php is a read-only profile server.
+# Neither file has a Composer project or a vendor tree.
 # contact-secrets.php stays on the server and is never staged.
 set +x
 set -euo pipefail

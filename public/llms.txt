@@ -4,7 +4,7 @@
 
 Base URL: https://jafaulkner.com/
 
-The site is a personal portfolio. Each page is rendered in the browser. There is no agent API, MCP server, or ARD catalog. The contact form is for people to write to Justin.
+The site is a personal portfolio. Pages are rendered in the browser. A read-only MCP server returns the same public biography, experience, projects, stack, and contact links. It cannot send a message. The contact form is for people to write to Justin.
 
 ## Pages
 
@@ -13,6 +13,12 @@ The site is a personal portfolio. Each page is rendered in the browser. There is
 - [Stack](https://jafaulkner.com/stack): Languages, platforms, and the day-to-day engineering workflow.
 - [Projects](https://jafaulkner.com/projects): Independent work, including Pikas.info and the FFR Perfect Project.
 - [Contact](https://jafaulkner.com/contact): How to reach Justin. Email is justinaveryfaulkner@gmail.com.
+
+## Agent access
+
+- [Profile MCP server](https://jafaulkner.com/api/mcp.php): Read-only JSON-RPC. Tools are get_profile, get_experience, get_projects, get_stack, and get_contact.
+- [MCP server card](https://jafaulkner.com/.well-known/mcp-server-card.json)
+- [ARD manifest](https://jafaulkner.com/.well-known/ard.json)
 
 ## Elsewhere
 

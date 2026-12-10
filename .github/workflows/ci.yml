@@ -69,6 +69,9 @@ jobs:
       - name: Check contact.php
         run: bash scripts/ci/test-contact.sh
 
+      - name: Check mcp.php
+        run: bash scripts/ci/test-mcp.sh
+
   smoke:
     name: Route smoke
     # ubuntu-latest is 26.04. That image dropped the font packages

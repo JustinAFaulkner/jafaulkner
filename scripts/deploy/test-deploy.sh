@@ -385,6 +385,7 @@ assert_absent "$enc_home/.ssh/portfolio_deploy" "encrypted key is not left on di
 stage="$tmp/stage-real"
 "$deploy/prepare-api.sh" "$root/api" "$stage" >/dev/null
 assert_file "$stage/contact.php" "$(cat "$root/api/contact.php")" "staged API keeps contact.php"
+assert_file "$stage/mcp.php" "$(cat "$root/api/mcp.php")" "staged API keeps mcp.php"
 assert_file "$stage/.htaccess" "$(cat "$root/api/.htaccess")" "staged API keeps the deny rule"
 assert_absent "$stage/contact-secrets.php" "staged API omits contact-secrets.php"
 assert_absent "$stage/contact-secrets.example.php" "staged API omits the example secrets file"
@@ -424,6 +425,7 @@ mkdir -p \
   "$api_dst/vendor/pkg/tests" "$api_dst/vendor/pkg/.github/workflows" "$api_dst/vendor/pkg/src" \
   "$htaccess_src/cache"
 printf '%s\n' '<?php echo "contact";' > "$api_src/contact.php"
+printf '%s\n' '<?php echo "mcp";' > "$api_src/mcp.php"
 printf '%s\n' 'DENY' > "$api_src/.htaccess"
 printf '%s\n' 'NOTE' > "$api_src/notes.txt"
 printf '%s\n' 'NEW' > "$api_src/endpoints/new.php"
@@ -456,6 +458,7 @@ else
 fi
 assert_file "$api_dst/contact-secrets.php" webhook-test-value-not-real "contact-secrets.php is unchanged"
 assert_file "$api_dst/contact.php" '<?php echo "contact";' "contact.php is uploaded"
+assert_file "$api_dst/mcp.php" '<?php echo "mcp";' "mcp.php is uploaded"
 assert_file "$api_dst/.htaccess" DENY "API htaccess is uploaded"
 assert_absent "$api_dst/notes.txt" "root sync does not upload extra files"
 assert_file "$api_dst/stray.txt" KEEP-STRAY "root sync does not delete extra files"
@@ -708,6 +711,7 @@ mkdir -p \
   "$live_site/resources/images" "$live_site/assets" "$live_site/dev" "$live_site/api-dev"
 printf '%s\n' 'webhook-test-value-not-real' > "$live_api/contact-secrets.php"
 printf '%s\n' '<?php echo "old";' > "$live_api/contact.php"
+printf '%s\n' '<?php echo "oldmcp";' > "$live_api/mcp.php"
 printf '%s\n' 'OLDPHP' > "$live_api/endpoints/old.php"
 printf '%s\n' 'IMAGE' > "$live_api/uploads/a.txt"
 printf '%s' 'OLDJS' > "$live_site/assets/app.js"
@@ -719,6 +723,7 @@ printf '%s\n' 'API-DEV' > "$live_site/api-dev/contact.php"
 env -u DEPLOY_RSH -u DEPLOY_REMOTE_PREFIX "${layout_env[@]}" \
   "$deploy/sync.sh" snapshot --site "$live_site" --api "$live_api" >/dev/null
 assert_file "$api_prev/contact.php" '<?php echo "old";' "API previous keeps the pre-deploy contact.php"
+assert_file "$api_prev/mcp.php" '<?php echo "oldmcp";' "API previous keeps mcp.php"
 assert_file "$api_prev/endpoints/old.php" OLDPHP "API previous keeps the pre-deploy endpoint"
 assert_absent "$api_prev/contact-secrets.php" "API previous does not copy contact-secrets.php"
 assert_file "$site_prev/index.html" '<html>old</html>' "site previous keeps the pre-deploy index"
@@ -730,6 +735,7 @@ assert_absent "$site_prev/api-dev/contact.php" "site previous does not copy api-
 assert_file "$live_api/contact-secrets.php" webhook-test-value-not-real "snapshot leaves the live webhook file"
 
 printf '%s\n' '<?php echo "new";' > "$live_api/contact.php"
+printf '%s\n' '<?php echo "newmcp";' > "$live_api/mcp.php"
 printf '%s\n' 'NEWPHP' > "$live_api/endpoints/new.php"
 rm -f "$live_api/endpoints/old.php"
 printf '%s\n' '<html>new</html>' > "$live_site/index.html"
@@ -739,6 +745,7 @@ printf '%s\n' 'EXTRA' > "$live_site/assets/extra.js"
 env -u DEPLOY_RSH -u DEPLOY_REMOTE_PREFIX "${layout_env[@]}" \
   "$deploy/sync.sh" rollback --site "$live_site" --api "$live_api" >/dev/null
 assert_file "$live_api/contact.php" '<?php echo "old";' "rollback restores contact.php"
+assert_file "$live_api/mcp.php" '<?php echo "oldmcp";' "rollback restores mcp.php"
 assert_file "$live_api/endpoints/old.php" OLDPHP "rollback restores the removed endpoint"
 assert_absent "$live_api/endpoints/new.php" "rollback removes an endpoint added after the snapshot"
 assert_file "$live_site/index.html" '<html>old</html>' "rollback restores the site index"

@@ -1,5 +1,7 @@
-# Pages are public. The contact endpoint is not a page.
+# Pages are public. The profile server is public. The contact endpoint is not a page.
 User-agent: *
+Allow: /api/mcp.php
 Disallow: /api/
 
+Agentmap: https://jafaulkner.com/.well-known/ard.json
 Sitemap: https://jafaulkner.com/sitemap.xml

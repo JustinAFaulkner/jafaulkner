@@ -19,6 +19,11 @@ if ($path === '/contact.php') {
     return true;
 }
 
+if ($path === '/mcp.php') {
+    require dirname(__DIR__, 2) . '/api/mcp.php';
+    return true;
+}
+
 http_response_code(404);
 echo 'not found';
 return true;

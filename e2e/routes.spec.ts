@@ -24,6 +24,9 @@ test('discovery files are not the app shell', async ({ request }) => {
   expect(robots.status()).toBe(200)
   const robotsText = await robots.text()
   expect(robotsText).toContain('User-agent: *')
+  expect(robotsText).toContain('Allow: /api/mcp.php')
+  expect(robotsText).toContain('Disallow: /api/')
+  expect(robotsText).toContain('Agentmap: https://jafaulkner.com/.well-known/ard.json')
   expect(robotsText).not.toContain('<html')
 
   const llms = await request.get('/llms.txt')
@@ -32,6 +35,7 @@ test('discovery files are not the app shell', async ({ request }) => {
   expect(llmsText).toMatch(/^#\s+\S/m)
   expect(llmsText).toMatch(/\[[^\]]+\]\([^)]+\)/)
   expect(llmsText.length).toBeGreaterThanOrEqual(50)
+  expect(llmsText).toContain('https://jafaulkner.com/api/mcp.php')
   expect(llmsText).not.toContain('<html')
 
   const sitemap = await request.get('/sitemap.xml')
@@ -39,6 +43,20 @@ test('discovery files are not the app shell', async ({ request }) => {
   const xml = await sitemap.text()
   expect(xml).toContain('https://jafaulkner.com/contact')
   expect(xml).not.toContain('<html')
+
+  const ard = await request.get('/.well-known/ard.json')
+  expect(ard.status()).toBe(200)
+  const ardJson = await ard.json()
+  expect(ardJson.entries).toHaveLength(1)
+  expect(ardJson.entries[0].identifier).toBe('urn:air:jafaulkner.com:profile')
+  expect(ardJson.entries[0].type).toBe('application/mcp-server-card+json')
+  expect(ardJson.entries[0].url).toBe('https://jafaulkner.com/.well-known/mcp-server-card.json')
+
+  const card = await request.get('/.well-known/mcp-server-card.json')
+  expect(card.status()).toBe(200)
+  const cardJson = await card.json()
+  expect(cardJson.remotes[0].type).toBe('streamable-http')
+  expect(cardJson.remotes[0].url).toBe('https://jafaulkner.com/api/mcp.php')
 })
 
 test('theme toggle switches to light', async ({ page }) => {
