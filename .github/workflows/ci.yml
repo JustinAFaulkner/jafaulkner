@@ -51,6 +51,7 @@ jobs:
           unset VITE_API_BASE
           npm run build
           scripts/deploy/check-frontend-build.sh dist
+          bash scripts/ci/check-discovery.sh dist
 
   contact:
     name: Contact endpoint
@@ -68,9 +69,14 @@ jobs:
       - name: Check contact.php
         run: bash scripts/ci/test-contact.sh
 
+      - name: Check mcp.php
+        run: bash scripts/ci/test-mcp.sh
+
   smoke:
     name: Route smoke
-    runs-on: ubuntu-latest
+    # ubuntu-latest is 26.04. That image dropped the font packages
+    # Playwright's install --with-deps still asks apt to install.
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7

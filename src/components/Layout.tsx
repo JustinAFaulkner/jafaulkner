@@ -63,7 +63,7 @@ export function Layout() {
     <>
       <nav aria-label="Primary" className="hidden md:flex fixed inset-y-0 left-0 z-50 w-[var(--nav-width)] flex-col items-center border-r border-outline-variant/40 bg-surface-container-lowest py-5">
         <Link to="/" aria-label="Justin Faulkner, home" className="mb-6 shrink-0">
-          <img src="/images/jafaulkner-monogram-accurate.png" alt="" className="h-[var(--nav-mark)] w-[var(--nav-mark)] object-contain" />
+          <img src="/images/jafaulkner-monogram.webp" alt="" width={192} height={154} className="h-[var(--nav-mark)] w-[var(--nav-mark)] object-contain" />
         </Link>
         <div className="flex w-full flex-1 flex-col items-center gap-2 px-3">
           {navItems.map((item) => {
@@ -96,7 +96,7 @@ export function Layout() {
       <header className="fixed top-0 left-0 right-0 md:left-[var(--nav-width)] z-40 bg-surface-container-lowest/80 backdrop-blur-xl shadow-[0_1px_8px_var(--header-shadow)]">
         <div className="h-16 md:h-20 max-w-[1280px] mx-auto px-margin-mobile md:px-margin flex items-center justify-between gap-space-sm">
           <Link to="/" className="flex items-center gap-space-sm min-w-0">
-            <img src="/images/jafaulkner-monogram-accurate.png" alt="" className="md:hidden h-9 w-9 shrink-0 object-contain" />
+            <img src="/images/jafaulkner-monogram.webp" alt="" width={192} height={154} className="md:hidden h-9 w-9 shrink-0 object-contain" />
             <div className="flex flex-col min-w-0">
               <span className="font-headline-sm text-headline-sm tracking-tight text-on-surface leading-tight truncate">Justin Faulkner</span>
               <span className="hidden sm:block font-label-tech text-label-tech text-on-surface-variant truncate">Software Engineer | .NET, Payments &amp; Systems</span>

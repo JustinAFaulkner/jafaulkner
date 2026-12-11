@@ -201,7 +201,7 @@ sync_api() {
   fi
 
   local rel parent
-  for rel in .htaccess contact.php; do
+  for rel in .htaccess contact.php mcp.php; do
     if [ ! -f "$src/$rel" ]; then
       fail "Staged API is missing ${rel}. No files were changed."
     fi
@@ -217,7 +217,7 @@ sync_api() {
   done
 
   # Copy the root files by name. This does not delete anything else in the API directory.
-  for rel in .htaccess contact.php; do
+  for rel in .htaccess contact.php mcp.php; do
     rsync_to "$src/$rel" "$(remote_spec "$api_path/$rel")"
   done
 
@@ -238,7 +238,7 @@ sync_api() {
       "$src/$dir/" "$(remote_spec "$api_path/$dir")/"
   done
   require_secrets "$api_path" after
-  for rel in .htaccess contact.php; do
+  for rel in .htaccess contact.php mcp.php; do
     if ! remote_exec "test -f $(q "$api_path/$rel")"; then
       fail "API upload finished without ${rel} on the server."
     fi
@@ -438,6 +438,7 @@ rollback_trees() {
   remote_rsync -aI \
     --include '.htaccess' \
     --include 'contact.php' \
+    --include 'mcp.php' \
     --exclude '*' \
     "$api_prev/" "$api/"
   local dir

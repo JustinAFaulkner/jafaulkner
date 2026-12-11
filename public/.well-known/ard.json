@@ -1,0 +1,17 @@
+{
+  "entries": [
+    {
+      "identifier": "urn:air:jafaulkner.com:profile",
+      "displayName": "Justin Faulkner",
+      "type": "application/mcp-server-card+json",
+      "url": "https://jafaulkner.com/.well-known/mcp-server-card.json",
+      "description": "Read-only public profile. It cannot send a message.",
+      "capabilities": ["get_profile", "get_experience", "get_projects", "get_stack", "get_contact"],
+      "representativeQueries": [
+        "Who is Justin Faulkner?",
+        "What does Justin Faulkner work on?",
+        "How do I contact Justin Faulkner?"
+      ]
+    }
+  ]
+}
