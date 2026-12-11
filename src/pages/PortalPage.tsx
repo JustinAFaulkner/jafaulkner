@@ -343,10 +343,10 @@ export function PortalPage() {
             <span>{variant}</span>
           </div>
           <h1 className="font-display-hero text-headline-lg-mobile md:text-display-hero text-on-surface tracking-tight mt-space-xs">
-            Client portal
+            Client <span className="bg-gradient-to-r from-primary via-secondary to-tertiary-fixed text-transparent bg-clip-text">portal</span>
           </h1>
           <p className="font-body-lg text-body-md md:text-body-lg text-on-surface-variant max-w-2xl leading-relaxed">
-            Invoices for site work. Stripe hosts the payment page, so card details never reach this site.
+            Work contracts and invoices.
           </p>
         </header>
 

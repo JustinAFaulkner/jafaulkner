@@ -973,10 +973,10 @@ function portal_resend(array $config, string $to, string $link): bool
     $payload = json_encode([
         'from' => $config['from'],
         'to' => [$to],
-        'subject' => 'Sign in to your client portal',
-        'text' => "Use this link to open your invoices. It expires in 10 minutes and works once.\n\n"
+        'subject' => 'Client Portal Sign-In',
+        'text' => "Please sign in to the client portal using the single-use link below (expires in 10 minutes)\n\n"
             . $link
-            . "\n\nIf you did not ask for this, you can ignore it.\n",
+            . "\n\nIf you did not request this link, it can be safely ignored. Feel free to report unauthorized access attempts to portal@jafaulkner.com\n",
     ], JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);
     [$status] = portal_exchange($config, 'POST', 'https://api.resend.com/emails', [
         'Authorization: Bearer ' . $config['resend'],
