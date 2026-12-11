@@ -77,6 +77,15 @@ function portal_main(string $apiDir): never
                 portal_json(403, ['error' => 'Forbidden']);
             }
             portal_create_invoice($config);
+        case 'usage':
+            if ($method !== 'GET') {
+                portal_json(405, ['error' => 'Method not allowed']);
+            }
+            $actor = portal_require_actor($config);
+            if ($actor['role'] !== 'admin') {
+                portal_json(403, ['error' => 'Forbidden']);
+            }
+            portal_usage($config);
         default:
             portal_json(404, ['error' => 'Not found']);
     }
@@ -986,6 +995,92 @@ function portal_resend(array $config, string $to, string $link): bool
     return $status >= 200 && $status < 300;
 }
 
+function portal_usage(array $config): never
+{
+    [$status, $raw] = portal_exchange($config, 'GET', 'https://api.resend.com/usage', [
+        'Authorization: Bearer ' . $config['resend'],
+        'Accept: application/json',
+        'User-Agent: jafaulkner-portal/1.0',
+    ], null);
+    if ($status < 200 || $status >= 300 || strlen($raw) > 100000) {
+        error_log('portal.php: resend usage ' . $status);
+        portal_json(502, ['error' => 'Email quota is unavailable right now.']);
+    }
+    try {
+        $data = json_decode($raw, true, 16, JSON_THROW_ON_ERROR);
+    } catch (JsonException) {
+        error_log('portal.php: resend usage was not JSON');
+        portal_json(502, ['error' => 'Email quota is unavailable right now.']);
+    }
+    $view = portal_usage_view($data);
+    if ($view === null) {
+        error_log('portal.php: resend usage was not a quota');
+        portal_json(502, ['error' => 'Email quota is unavailable right now.']);
+    }
+    portal_json(200, ['ok' => true] + $view);
+}
+
+function portal_usage_view(mixed $data): ?array
+{
+    if (!is_array($data)) {
+        return null;
+    }
+    $emails = $data['emails'] ?? null;
+    if (!is_array($emails)) {
+        return null;
+    }
+    $daily = portal_usage_period($emails['daily'] ?? null);
+    $monthly = portal_usage_period($emails['monthly'] ?? null);
+    if ($daily === null || $monthly === null) {
+        return null;
+    }
+    return [
+        'daily' => $daily,
+        'monthly' => $monthly,
+    ];
+}
+
+function portal_usage_period(mixed $period): ?array
+{
+    if (!is_array($period)) {
+        return null;
+    }
+    $used = portal_usage_count($period['used'] ?? null);
+    $sent = portal_usage_count($period['sent'] ?? null);
+    $received = portal_usage_count($period['received'] ?? null);
+    if ($used === null || $sent === null || $received === null) {
+        return null;
+    }
+    $limitRaw = $period['limit'] ?? null;
+    $limit = null;
+    if ($limitRaw !== null) {
+        $limit = portal_usage_count($limitRaw);
+        if ($limit === null) {
+            return null;
+        }
+    }
+    $resets = $period['resets_at'] ?? null;
+    if (!is_string($resets) || preg_match('/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z$/', $resets) !== 1) {
+        $resets = null;
+    }
+    return [
+        'used' => $used,
+        'sent' => $sent,
+        'received' => $received,
+        'limit' => $limit,
+        'remaining' => $limit === null ? null : max(0, $limit - $used),
+        'resets_at' => $resets,
+    ];
+}
+
+function portal_usage_count(mixed $value): ?int
+{
+    if (!is_int($value) || $value < 0 || $value > 100000000) {
+        return null;
+    }
+    return $value;
+}
+
 function portal_stripe(array $config, string $method, string $path, ?array $form = null, ?string $idempotency = null): ?array
 {
     $headers = [
@@ -1037,6 +1132,29 @@ function portal_ci_exchange(string $method, string $url, ?string $body): array
 
     if ($host === 'api.resend.com' && $path === '/emails' && $method === 'POST') {
         return [200, '{"id":"email_ci"}'];
+    }
+    if ($host === 'api.resend.com' && $path === '/usage' && $method === 'GET') {
+        return [200, json_encode([
+            'object' => 'usage',
+            'emails' => [
+                'daily' => [
+                    'used' => 10,
+                    'limit' => 100,
+                    'sent' => 8,
+                    'received' => 2,
+                    'resets_at' => '2026-12-12T00:00:00.000Z',
+                ],
+                'monthly' => [
+                    'used' => 100,
+                    'limit' => 3000,
+                    'sent' => 80,
+                    'received' => 20,
+                    'resets_at' => '2027-01-01T00:00:00.000Z',
+                ],
+            ],
+            'contacts' => ['used' => 10, 'limit' => 3000],
+            'domains' => ['used' => 1, 'limit' => 1],
+        ])];
     }
     if ($path === '/v1/customers' && $method === 'GET') {
         if ($email === 'down@example.com') {

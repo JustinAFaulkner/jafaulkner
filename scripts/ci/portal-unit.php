@@ -73,6 +73,24 @@ check(portal_outside_web($sibling, $api, true) !== null, 'portal folder beside t
 check(portal_outside_web($hidden, $api, true) === null, 'directory inside the site is rejected');
 check(portal_outside_web($inside, $api, true) === null, 'directory inside the API is rejected');
 
+$usage = portal_usage_view([
+    'emails' => [
+        'daily' => ['used' => 10, 'limit' => 100, 'sent' => 8, 'received' => 2, 'resets_at' => '2026-12-12T00:00:00.000Z'],
+        'monthly' => ['used' => 100, 'limit' => 3000, 'sent' => 80, 'received' => 20, 'resets_at' => '2027-01-01T00:00:00.000Z'],
+    ],
+    'contacts' => ['used' => 4, 'limit' => 1000],
+]);
+check(is_array($usage) && $usage['daily']['remaining'] === 90 && $usage['monthly']['remaining'] === 2900, 'email quota remaining is limit minus used');
+check(is_array($usage) && !array_key_exists('contacts', $usage), 'email quota drops other Resend limits');
+$uncapped = portal_usage_view([
+    'emails' => [
+        'daily' => ['used' => 10, 'limit' => null, 'sent' => 10, 'received' => 0, 'resets_at' => '2026-12-12T00:00:00.000Z'],
+        'monthly' => ['used' => 10, 'limit' => 50000, 'sent' => 10, 'received' => 0, 'resets_at' => '2027-01-01T00:00:00.000Z'],
+    ],
+]);
+check(is_array($uncapped) && $uncapped['daily']['limit'] === null && $uncapped['daily']['remaining'] === null, 'a null daily limit stays uncapped');
+check(portal_usage_view(['emails' => ['daily' => ['used' => -1, 'limit' => 100, 'sent' => 0, 'received' => 0]]]) === null, 'a negative quota is rejected');
+
 file_put_contents($contracts . DIRECTORY_SEPARATOR . 'cus_ok.pdf', '%PDF-1.4');
 $contract = portal_contract_file($contracts, 'cus_ok');
 check(is_string($contract) && str_ends_with($contract, 'cus_ok.pdf'), 'contract file resolves by customer id');

@@ -3,6 +3,9 @@
 // That file is git-ignored and is never uploaded by deploy.
 // Dev and production each have their own copy. Use different portal keys in each.
 //
+// RESEND_API_KEY sends the sign-in mail. Full access also lets the admin
+// portal read the account email quota. A sending-only key still sends mail.
+//
 // Generate a portal key (run it twice per environment):
 //   php -r "echo base64_encode(random_bytes(32)), PHP_EOL;"
 //

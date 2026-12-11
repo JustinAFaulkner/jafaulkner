@@ -317,6 +317,15 @@ else
   pass 'forbidden create makes no upstream call'
 fi
 
+: > "$fixture"
+call GET - 'action=usage' "$tmp/client.headers"
+expect 'client cannot read the email quota' 403 'Forbidden'
+if [ -s "$fixture" ]; then
+  fail 'client quota check makes no upstream call'
+else
+  pass 'client quota check makes no upstream call'
+fi
+
 if [ "${cookie:0:1}" = "A" ]; then
   flipped="B${cookie:1}"
 else
@@ -345,6 +354,16 @@ if (!preg_match("/__Host-portal=([^;]+)/", $headers, $matches)) exit(1);
 echo $matches[1];
 ' "$tmp/headers" || true)"
 printf '%s\n' "Cookie: __Host-portal=${admin_cookie}" > "$tmp/admin.headers"
+
+: > "$fixture"
+call GET - 'action=usage' "$tmp/admin.headers"
+expect 'admin can read the email quota' 200 '"remaining":90'
+if grep -q 'GET https://api.resend.com/usage' "$fixture" && ! grep -q 'contacts' "$tmp/body" && ! grep -q 'domains' "$tmp/body"; then
+  pass 'admin quota omits the rest of the Resend account'
+else
+  fail 'admin quota omits the rest of the Resend account'
+  cat "$tmp/body" >&2 || true
+fi
 
 : > "$fixture"
 call POST "$tmp/invoice.json" 'action=invoice' "$tmp/admin.headers"

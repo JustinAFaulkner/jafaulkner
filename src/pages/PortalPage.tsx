@@ -30,6 +30,20 @@ type DraftLine = {
   amount: string
 }
 
+type QuotaPeriod = {
+  used: number
+  sent: number
+  received: number
+  limit: number | null
+  remaining: number | null
+  resets_at: string | null
+}
+
+type EmailQuota = {
+  daily: QuotaPeriod
+  monthly: QuotaPeriod
+}
+
 const fieldClass =
   'w-full bg-surface-container-lowest text-on-surface px-space-md py-3 rounded font-body-md text-body-md focus:outline-none focus:ring-2 focus:ring-primary focus:bg-surface transition-all placeholder:text-outline/60'
 const labelClass = 'font-label-tech text-label-tech text-on-surface-variant uppercase'
@@ -73,6 +87,57 @@ function formatDate(unix: number | null): string {
     day: 'numeric',
     year: 'numeric',
   }).format(new Date(unix * 1000))
+}
+
+function wholeCount(value: unknown): number | null {
+  return typeof value === 'number' && Number.isInteger(value) && value >= 0 && value <= 100000000 ? value : null
+}
+
+function quotaPeriod(value: unknown): QuotaPeriod | null {
+  if (!value || typeof value !== 'object') return null
+  const period = value as Record<string, unknown>
+  const used = wholeCount(period.used)
+  const sent = wholeCount(period.sent)
+  const received = wholeCount(period.received)
+  if (used === null || sent === null || received === null) return null
+  const limit = period.limit === null ? null : wholeCount(period.limit)
+  if (period.limit !== null && limit === null) return null
+  const remaining = period.remaining === null ? null : wholeCount(period.remaining)
+  if (period.remaining !== null && remaining === null) return null
+  return {
+    used,
+    sent,
+    received,
+    limit,
+    remaining,
+    resets_at: typeof period.resets_at === 'string' ? period.resets_at : null,
+  }
+}
+
+function formatReset(iso: string | null): string {
+  if (!iso) return ''
+  const date = new Date(iso)
+  if (Number.isNaN(date.getTime())) return ''
+  const formatted = new Intl.DateTimeFormat('en-US', {
+    month: 'short',
+    day: 'numeric',
+    hour: 'numeric',
+    minute: '2-digit',
+    timeZone: 'UTC',
+    timeZoneName: 'short',
+  }).format(date)
+  return ` · resets ${formatted}`
+}
+
+function quotaLine(label: string, period: QuotaPeriod): string {
+  const reset = formatReset(period.resets_at)
+  const split = period.received > 0
+    ? ` (${period.sent.toLocaleString('en-US')} sent, ${period.received.toLocaleString('en-US')} received)`
+    : ''
+  if (period.limit === null || period.remaining === null) {
+    return `${label}: ${period.used.toLocaleString('en-US')} used${split} · no cap${reset}`
+  }
+  return `${label}: ${period.used.toLocaleString('en-US')}${split} of ${period.limit.toLocaleString('en-US')} · ${period.remaining.toLocaleString('en-US')} remaining${reset}`
 }
 
 function statusLabel(status: string): string {
@@ -138,6 +203,8 @@ export function PortalPage() {
   const [memo, setMemo] = useState('')
   const [days, setDays] = useState('14')
   const [lines, setLines] = useState<DraftLine[]>([emptyLine()])
+  const [quota, setQuota] = useState<EmailQuota | null>(null)
+  const [quotaNote, setQuotaNote] = useState<string | null>(null)
 
   useLayoutEffect(() => {
     if (!token) return
@@ -168,23 +235,39 @@ export function PortalPage() {
   useEffect(() => {
     let cancelled = false
 
-    async function loadInvoices() {
+    async function loadInvoices(): Promise<boolean> {
       const response = await fetch('/api/portal.php?action=invoices', { credentials: 'same-origin' })
       const data = await readJson(response)
-      if (cancelled) return
+      if (cancelled) return false
       if (response.status === 401) {
         setPhase('signed-out')
-        return
+        return false
       }
       if (!response.ok || !data || !Array.isArray(data.invoices)) {
         setError(errorText(data, 'Invoices are unavailable right now.'))
         setPhase('ready')
-        return
+        return true
       }
       setInvoices(data.invoices as Invoice[])
       setTruncated(data.truncated === true)
       if (data.role === 'admin' || data.role === 'client') setRole(data.role)
       setPhase('ready')
+      return true
+    }
+
+    async function loadQuota() {
+      const response = await fetch('/api/portal.php?action=usage', { credentials: 'same-origin' })
+      const data = await readJson(response)
+      if (cancelled) return
+      const daily = quotaPeriod(data?.daily)
+      const monthly = quotaPeriod(data?.monthly)
+      if (!response.ok || data?.ok !== true || !daily || !monthly) {
+        setQuota(null)
+        setQuotaNote('Email quota is unavailable right now.')
+        return
+      }
+      setQuota({ daily, monthly })
+      setQuotaNote(null)
     }
 
     async function openSession() {
@@ -211,7 +294,8 @@ export function PortalPage() {
         }
         if (data.role === 'admin' || data.role === 'client') setRole(data.role)
         if (typeof data.email === 'string') setAccountEmail(data.email)
-        await loadInvoices()
+        const signedIn = await loadInvoices()
+        if (signedIn && data.role === 'admin') await loadQuota()
       } catch {
         if (!cancelled) setPhase('signed-out')
       }
@@ -263,6 +347,8 @@ export function PortalPage() {
     setAccountEmail('')
     setInvoices([])
     setNotice(null)
+    setQuota(null)
+    setQuotaNote(null)
     setPhase('signed-out')
   }
 
@@ -395,6 +481,20 @@ export function PortalPage() {
                 Sign out
               </button>
             </div>
+
+            {role === 'admin' && (quota || quotaNote) && (
+              <div className="bg-surface-container-low rounded-lg p-space-lg flex flex-col gap-1">
+                <h2 className="font-label-tech text-label-tech text-on-surface-variant uppercase">Email quota</h2>
+                {quota ? (
+                  <>
+                    <p className="font-body-sm text-body-sm text-on-surface">{quotaLine('Today', quota.daily)}</p>
+                    <p className="font-body-sm text-body-sm text-on-surface">{quotaLine('This month', quota.monthly)}</p>
+                  </>
+                ) : (
+                  <p className="font-body-sm text-body-sm text-on-surface-variant">{quotaNote}</p>
+                )}
+              </div>
+            )}
 
             {role === 'admin' && (
               <form className="bg-surface-container-low rounded-lg p-space-lg flex flex-col gap-space-md" onSubmit={createInvoice}>
