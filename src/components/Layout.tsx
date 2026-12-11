@@ -118,6 +118,10 @@ export function Layout() {
           <div className="max-w-[1280px] mx-auto px-margin-mobile md:px-margin pt-space-lg pb-space-lg flex flex-col md:flex-row items-center justify-between gap-gutter">
             <div className="flex items-center gap-space-sm">
               <span className="font-label-tech text-label-tech text-on-surface-variant">© 2026 Justin Faulkner. All rights reserved.</span>
+              <span className="hidden md:inline font-label-tech text-label-tech text-outline" aria-hidden="true">/</span>
+              <Link to="/portal" className="hidden md:inline font-label-tech text-label-tech text-on-surface-variant hover:text-primary-fixed-dim transition-colors">
+                Client portal
+              </Link>
             </div>
             <div className="flex items-center gap-space-md">
               <Link to="/contact" className="group relative inline-flex items-center gap-2 overflow-hidden rounded-full border border-primary bg-background px-4 py-2 text-on-surface focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">

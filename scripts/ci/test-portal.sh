@@ -1,0 +1,388 @@
+#!/usr/bin/env bash
+# Contract checks for api/portal.php. Stripe and Resend are fixtures.
+# Outbound HTTP from the test server is refused.
+set +x
+set -euo pipefail
+
+root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+client="$root/scripts/ci/http-request.php"
+router="$root/scripts/ci/router.php"
+prepend="$root/scripts/ci/portal-prepend.php"
+
+if ! command -v php >/dev/null 2>&1; then
+  echo "php is required." >&2
+  exit 1
+fi
+if ! php -r 'exit(extension_loaded("mbstring") ? 0 : 1);'; then
+  echo "php-mbstring is required." >&2
+  exit 1
+fi
+if ! php -r 'exit(extension_loaded("sodium") ? 0 : 1);'; then
+  echo "php-sodium is required." >&2
+  exit 1
+fi
+
+php -l "$root/api/portal.php" >/dev/null
+php -l "$root/api/lib/portal_lib.php" >/dev/null
+
+if grep -n -E 'Access-Control-Allow-Origin|eval\(' "$root/api/portal.php" "$root/api/lib/portal_lib.php"; then
+  echo "portal code allows every origin or evaluates input." >&2
+  exit 1
+fi
+if grep -n -E 'rk_live_|sk_live_' "$root/api/portal.php" "$root/api/lib/portal_lib.php"; then
+  echo "portal code contains a live key." >&2
+  exit 1
+fi
+for needle in sodium_crypto_secretbox hash_equals __Host-portal 'follow_location' ; do
+  if ! grep -q -F -- "$needle" "$root/api/lib/portal_lib.php"; then
+    echo "portal library is missing ${needle}." >&2
+    exit 1
+  fi
+done
+
+php "$root/scripts/ci/portal-unit.php"
+
+tmp="$(mktemp -d)"
+server_pid=""
+failures=0
+cleanup() {
+  if [ -n "$server_pid" ]; then
+    kill "$server_pid" >/dev/null 2>&1 || true
+    wait "$server_pid" >/dev/null 2>&1 || true
+  fi
+  rm -rf "$tmp"
+}
+trap cleanup EXIT
+
+pass() { echo "ok: $*"; }
+fail() {
+  echo "FAIL: $*" >&2
+  failures=$((failures + 1))
+}
+
+mkdir -m 700 "$tmp/state" "$tmp/contracts" "$tmp/docroot"
+printf '%s\n' '%PDF-1.4 test' > "$tmp/contracts/cus_client.pdf"
+outbound="$tmp/outbound.log"
+fixture="$tmp/fixture.log"
+touch "$outbound" "$fixture"
+export CI_OUTBOUND_LOG="$outbound"
+export PORTAL_FIXTURE_LOG="$fixture"
+export CONTACT_SECRETS_FILE="$tmp/secrets.php"
+export PORTAL_CI=1
+
+export PORTAL_TEST_HMAC="$(php -r 'echo base64_encode(random_bytes(32));')"
+export PORTAL_TEST_BOX="$(php -r 'echo base64_encode(random_bytes(32));')"
+export PORTAL_TEST_STATE="$tmp/state"
+export PORTAL_TEST_CONTRACTS="$tmp/contracts"
+export PORTAL_TEST_SECRETS="$CONTACT_SECRETS_FILE"
+php -r '
+$secrets = [
+  "DISCORD_WEBHOOK_URL" => "https://discord.com/api/webhooks/ci/blocked",
+  "STRIPE_SECRET_KEY" => "sk_test_ci",
+  "RESEND_API_KEY" => "re_test_ci_key",
+  "PORTAL_FROM_EMAIL" => "Justin Faulkner <portal@example.com>",
+  "PORTAL_BASE_URL" => "https://portal.example",
+  "PORTAL_ADMIN_EMAIL" => "admin@example.com",
+  "PORTAL_HMAC_KEY" => getenv("PORTAL_TEST_HMAC"),
+  "PORTAL_BOX_KEY" => getenv("PORTAL_TEST_BOX"),
+  "PORTAL_STATE_DIR" => getenv("PORTAL_TEST_STATE"),
+  "PORTAL_CONTRACTS_DIR" => getenv("PORTAL_TEST_CONTRACTS"),
+];
+file_put_contents(getenv("PORTAL_TEST_SECRETS"), "<?php\nreturn " . var_export($secrets, true) . ";\n");
+'
+
+port=18180
+while [ "$port" -lt 18380 ]; do
+  if ! (echo >/dev/tcp/127.0.0.1/"$port") >/dev/null 2>&1; then
+    break
+  fi
+  port=$((port + 1))
+done
+
+base="http://127.0.0.1:$port"
+php \
+  -d auto_prepend_file="$prepend" \
+  -d display_errors=0 \
+  -d log_errors=1 \
+  -d opcache.enable_cli=0 \
+  -S "127.0.0.1:$port" \
+  -t "$tmp/docroot" \
+  "$router" \
+  >"$tmp/server.log" 2>&1 &
+server_pid="$!"
+
+ready=0
+for _ in $(seq 1 100); do
+  php -d display_errors=0 "$client" GET - "$base/probe" "$tmp/body" >/dev/null 2>>"$tmp/client.err" || true
+  if [ -f "$tmp/body" ] && grep -q -F 'blocked' "$tmp/body"; then
+    ready=1
+    break
+  fi
+  sleep 0.1
+done
+if [ "$ready" -ne 1 ]; then
+  echo "The portal test server did not block outbound HTTP." >&2
+  cat "$tmp/server.log" >&2 || true
+  exit 1
+fi
+: > "$outbound"
+: > "$fixture"
+
+call() {
+  local method="$1"
+  local data_file="$2"
+  local query="$3"
+  local header_file="${4:-}"
+  code="$(php -d display_errors=0 "$client" "$method" "$data_file" "$base/portal.php?${query}" "$tmp/body" "$tmp/headers" "${header_file:-}" 2>>"$tmp/client.err" || true)"
+}
+
+expect() {
+  local label="$1"
+  local want_code="$2"
+  local want_body="${3:-}"
+  if [ "$code" != "$want_code" ]; then
+    fail "$label"
+    echo "  HTTP $code, wanted $want_code" >&2
+    cat "$tmp/body" >&2 || true
+    return
+  fi
+  if [ -n "$want_body" ] && ! grep -q -F -- "$want_body" "$tmp/body"; then
+    fail "$label"
+    echo "  body missing: $want_body" >&2
+    cat "$tmp/body" >&2 || true
+    return
+  fi
+  pass "$label"
+}
+
+printf '%s\n' '{"email":"not-an-email"}' > "$tmp/bad-email.json"
+printf '%s\n' '{"email":"nobody@example.com","company_url":""}' > "$tmp/nobody.json"
+printf '%s\n' '{"email":"client@example.com","company_url":"https://spam.example"}' > "$tmp/honeypot.json"
+printf '%s\n' '{"email":"client@example.com","company_url":""}' > "$tmp/client.json"
+printf '%s\n' '{"email":"admin@example.com","company_url":""}' > "$tmp/admin.json"
+printf '%s\n' '{"email":"down@example.com","company_url":""}' > "$tmp/down.json"
+printf '%s\n' '{"token":"not-a-token"}' > "$tmp/bad-token.json"
+printf '%s\n' '{}' > "$tmp/empty.json"
+printf '%s\n' 'Origin: https://evil.example' > "$tmp/evil.headers"
+printf '%s\n' 'Sec-Fetch-Site: cross-site' > "$tmp/cross.headers"
+cat > "$tmp/invoice.json" <<'EOF'
+{"name":"New Client","email":"newclient@example.com","memo":"Homepage","days_until_due":14,"idempotency_key":"11111111-1111-4111-8111-111111111111","lines":[{"description":"Homepage refresh","quantity":1,"amount":"1500.00"}]}
+EOF
+
+call GET - 'action=session'
+expect 'signed-out session is not an error' 200 '"authenticated":false'
+if grep -i -q 'access-control-allow-origin' "$tmp/headers"; then
+  fail 'portal response has no cross-origin header'
+else
+  pass 'portal response has no cross-origin header'
+fi
+if grep -i -q 'no-store' "$tmp/headers"; then
+  pass 'portal response is not stored'
+else
+  fail 'portal response is not stored'
+fi
+
+call POST "$tmp/bad-email.json" 'action=request-link'
+expect 'bad email is rejected' 400 'Invalid email address'
+if [ -s "$fixture" ]; then
+  fail 'bad email makes no upstream call'
+else
+  pass 'bad email makes no upstream call'
+fi
+
+: > "$fixture"
+call POST "$tmp/client.json" 'action=request-link' "$tmp/evil.headers"
+expect 'cross-origin sign-in is rejected' 403 'Forbidden'
+if grep -q 'api.resend.com' "$fixture"; then
+  fail 'cross-origin sign-in sends no mail'
+else
+  pass 'cross-origin sign-in sends no mail'
+fi
+
+: > "$fixture"
+call POST "$tmp/client.json" 'action=request-link' "$tmp/cross.headers"
+expect 'cross-site sign-in is rejected' 403 'Forbidden'
+
+: > "$fixture"
+call POST "$tmp/honeypot.json" 'action=request-link'
+expect 'honeypot is acknowledged' 200 '"ok":true'
+if [ -s "$fixture" ]; then
+  fail 'honeypot makes no upstream call'
+else
+  pass 'honeypot makes no upstream call'
+fi
+
+: > "$fixture"
+call POST "$tmp/nobody.json" 'action=request-link'
+expect 'unknown address gets the same acknowledgement' 200 '"ok":true'
+if grep -q 'api.stripe.com/v1/customers' "$fixture" && ! grep -q 'api.resend.com' "$fixture"; then
+  pass 'unknown address is checked and not emailed'
+else
+  fail 'unknown address is checked and not emailed'
+  cat "$fixture" >&2 || true
+fi
+
+: > "$fixture"
+call POST "$tmp/down.json" 'action=request-link'
+expect 'stripe outage still acknowledges the form' 200 '"ok":true'
+if grep -q 'api.resend.com' "$fixture"; then
+  fail 'stripe outage sends no mail'
+else
+  pass 'stripe outage sends no mail'
+fi
+
+: > "$fixture"
+call POST "$tmp/client.json" 'action=request-link'
+expect 'known client is acknowledged' 200 '"ok":true'
+token="$(php -r '
+$log = file_get_contents($argv[1]);
+if (!preg_match("@https://portal\\.example/portal#t=([A-Za-z0-9_.~%-]+)@", $log, $matches)) {
+  exit(1);
+}
+echo rawurldecode($matches[1]);
+' "$fixture" || true)"
+if [ -n "$token" ]; then
+  pass 'sign-in link uses the portal origin and a fragment'
+else
+  fail 'sign-in link uses the portal origin and a fragment'
+  cat "$fixture" >&2 || true
+fi
+
+printf '%s\n' "{\"token\":\"${token}\"}" > "$tmp/redeem.json"
+call POST "$tmp/redeem.json" 'action=redeem'
+expect 'sign-in link opens a session' 200 '"role":"client"'
+cookie="$(php -r '
+$headers = file_get_contents($argv[1]);
+if (!preg_match("/__Host-portal=([^;]+)/", $headers, $matches)) exit(1);
+echo $matches[1];
+' "$tmp/headers" || true)"
+if [ -n "$cookie" ] && php -r '
+$headers = file_get_contents($argv[1]);
+if (!preg_match("/^Set-Cookie: __Host-portal=([^;]*)(.*)$/mi", $headers, $matches)) exit(1);
+$attrs = strtolower($matches[2]);
+$ok = str_contains($attrs, "secure")
+  && str_contains($attrs, "httponly")
+  && str_contains($attrs, "samesite=lax")
+  && str_contains($attrs, "path=/")
+  && !str_contains($attrs, "domain=");
+exit($ok ? 0 : 1);
+' "$tmp/headers"; then
+  pass 'session cookie is host-only, secure, and hidden from script'
+else
+  fail 'session cookie is host-only, secure, and hidden from script'
+  cat "$tmp/headers" >&2 || true
+fi
+
+call POST "$tmp/redeem.json" 'action=redeem'
+expect 'spent sign-in link is rejected' 400 'no longer valid'
+
+printf '%s\n' "Cookie: __Host-portal=${cookie}" > "$tmp/client.headers"
+call GET - 'action=session' "$tmp/client.headers"
+expect 'client session reads the sealed cookie' 200 '"role":"client"'
+
+call GET - 'action=invoices' "$tmp/client.headers"
+expect 'client invoice list comes from stripe' 200 'Homepage refresh'
+if grep -q 'INV-0001' "$tmp/body" && grep -q 'invoice.stripe.com' "$tmp/body" && ! grep -q 'cus_client' "$tmp/body"; then
+  pass 'client invoice list hides the customer id'
+else
+  fail 'client invoice list hides the customer id'
+  cat "$tmp/body" >&2 || true
+fi
+
+call GET - 'action=contract&invoice=in_123' "$tmp/client.headers"
+expect 'client can read their contract' 200 '%PDF-1.4'
+if grep -i -q 'application/pdf' "$tmp/headers" && grep -i -q 'no-store' "$tmp/headers"; then
+  pass 'contract is a private pdf'
+else
+  fail 'contract is a private pdf'
+fi
+
+call GET - 'action=contract&invoice=in_other' "$tmp/client.headers"
+expect 'client cannot read another contract' 404 'Not found'
+if grep -q '%PDF' "$tmp/body"; then
+  fail 'denied contract does not return a pdf'
+else
+  pass 'denied contract does not return a pdf'
+fi
+
+call GET - 'action=contract&invoice=in_123/../../contact-secrets' "$tmp/client.headers"
+expect 'contract invoice id cannot be a path' 400 'Not found'
+
+: > "$fixture"
+call POST "$tmp/invoice.json" 'action=invoice' "$tmp/client.headers"
+expect 'client cannot create an invoice' 403 'Forbidden'
+if [ -s "$fixture" ]; then
+  fail 'forbidden create makes no upstream call'
+else
+  pass 'forbidden create makes no upstream call'
+fi
+
+if [ "${cookie:0:1}" = "A" ]; then
+  flipped="B${cookie:1}"
+else
+  flipped="A${cookie:1}"
+fi
+printf '%s\n' "Cookie: __Host-portal=${flipped}" > "$tmp/tamper.headers"
+call GET - 'action=session' "$tmp/tamper.headers"
+expect 'tampered cookie is signed out' 200 '"authenticated":false'
+call GET - 'action=invoices' "$tmp/tamper.headers"
+expect 'tampered cookie cannot list invoices' 401 'Sign in required'
+
+: > "$fixture"
+call POST "$tmp/admin.json" 'action=request-link'
+expect 'admin sign-in is acknowledged' 200 '"ok":true'
+admin_token="$(php -r '
+$log = file_get_contents($argv[1]);
+if (!preg_match("@https://portal\\.example/portal#t=([A-Za-z0-9_.~%-]+)@", $log, $matches)) exit(1);
+echo rawurldecode($matches[1]);
+' "$fixture" || true)"
+printf '%s\n' "{\"token\":\"${admin_token}\"}" > "$tmp/admin-redeem.json"
+call POST "$tmp/admin-redeem.json" 'action=redeem'
+expect 'admin link opens an admin session' 200 '"role":"admin"'
+admin_cookie="$(php -r '
+$headers = file_get_contents($argv[1]);
+if (!preg_match("/__Host-portal=([^;]+)/", $headers, $matches)) exit(1);
+echo $matches[1];
+' "$tmp/headers" || true)"
+printf '%s\n' "Cookie: __Host-portal=${admin_cookie}" > "$tmp/admin.headers"
+
+: > "$fixture"
+call POST "$tmp/invoice.json" 'action=invoice' "$tmp/admin.headers"
+expect 'admin can send an invoice' 200 'INV-0002'
+if grep -q 'unit_amount=150000' "$fixture" && grep -q '/v1/invoices/in_new/send' "$fixture" && grep -q 'customer=cus_new' "$fixture"; then
+  pass 'admin invoice is created, itemized, and sent'
+else
+  fail 'admin invoice is created, itemized, and sent'
+  cat "$fixture" >&2 || true
+fi
+
+call POST "$tmp/empty.json" 'action=logout' "$tmp/admin.headers"
+expect 'sign-out succeeds' 200 '"ok":true'
+if php -r '
+$headers = file_get_contents($argv[1]);
+if (!preg_match("/^Set-Cookie: __Host-portal=([^;]*)(.*)$/mi", $headers, $matches)) exit(1);
+if (!preg_match("/max-age=(-?\d+)/i", $matches[2], $age)) exit(1);
+exit(((int) $age[1]) <= 0 ? 0 : 1);
+' "$tmp/headers"; then
+  pass 'sign-out clears the host cookie'
+else
+  fail 'sign-out clears the host cookie'
+  cat "$tmp/headers" >&2 || true
+fi
+
+call POST "$tmp/bad-token.json" 'action=redeem'
+expect 'garbage sign-in link is rejected' 400 'no longer valid'
+
+if [ -s "$outbound" ]; then
+  fail 'portal handler made no outbound request'
+  cat "$outbound" >&2 || true
+else
+  pass 'portal handler made no outbound request'
+fi
+
+if [ "$failures" -ne 0 ]; then
+  echo "$failures portal check(s) failed." >&2
+  cat "$tmp/server.log" >&2 || true
+  exit 1
+fi
+echo "All portal checks passed."

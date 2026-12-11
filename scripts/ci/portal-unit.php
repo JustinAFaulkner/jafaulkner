@@ -1,0 +1,116 @@
+<?php
+// Crypto, money, and path checks for the portal library. No HTTP.
+
+declare(strict_types=1);
+
+require dirname(__DIR__, 2) . '/api/lib/portal_lib.php';
+
+$failures = 0;
+
+function check(bool $ok, string $label): void
+{
+    global $failures;
+    if ($ok) {
+        echo "ok: {$label}\n";
+        return;
+    }
+    echo "FAIL: {$label}\n";
+    $failures++;
+}
+
+if (!extension_loaded('sodium')) {
+    fwrite(STDERR, "php-sodium is required.\n");
+    exit(1);
+}
+
+check(portal_cents('1500') === 150000, 'whole dollar amount becomes cents');
+check(portal_cents('1500.5') === 150050, 'single decimal becomes cents');
+check(portal_cents('1500.50') === 150050, 'two decimals become cents');
+check(portal_cents('1') === 100, 'one dollar is allowed');
+check(portal_cents('0.99') === null, 'amounts under one dollar are rejected');
+check(portal_cents('250000.00') === 25000000, 'the upper amount is allowed');
+check(portal_cents('250000.01') === null, 'above the upper amount is rejected');
+check(portal_cents('01.00') === null, 'leading zeroes are rejected');
+check(portal_cents('1500.999') === null, 'three decimals are rejected');
+check(portal_cents('abc') === null, 'words are rejected');
+
+$hmac = random_bytes(32);
+$box = random_bytes(32);
+$token = portal_login_token('client@example.com', $hmac, 600, 1_000_000);
+$open = portal_login_open($token, $hmac, 1_000_100);
+check(is_array($open) && $open['e'] === 'client@example.com', 'login token opens inside its lifetime');
+check(portal_login_open($token, $hmac, 1_000_700) === null, 'expired login token is rejected');
+check(portal_login_open($token, random_bytes(32), 1_000_100) === null, 'login token rejects a different key');
+$parts = explode('.', $token);
+$parts[1] = ($parts[1][0] === 'A' ? 'B' : 'A') . substr($parts[1], 1);
+check(portal_login_open(implode('.', $parts), $hmac, 1_000_100) === null, 'tampered login token is rejected');
+
+$sealed = portal_seal(['e' => 'client@example.com', 'exp' => 50], $box);
+$session = portal_open_sealed($sealed, $box, 40);
+check(is_array($session) && $session['e'] === 'client@example.com', 'sealed cookie opens');
+check(portal_open_sealed($sealed, $box, 60) === null, 'expired cookie is rejected');
+check(portal_open_sealed($sealed, random_bytes(32), 40) === null, 'cookie rejects a different key');
+$flipped = ($sealed[0] === 'A' ? 'B' : 'A') . substr($sealed, 1);
+check(portal_open_sealed($flipped, $box, 40) === null, 'tampered cookie is rejected');
+
+$root = sys_get_temp_dir() . DIRECTORY_SEPARATOR . 'portal-unit-' . bin2hex(random_bytes(4));
+$site = $root . DIRECTORY_SEPARATOR . 'site';
+$api = $site . DIRECTORY_SEPARATOR . 'api';
+$hidden = $site . DIRECTORY_SEPARATOR . 'private';
+$inside = $api . DIRECTORY_SEPARATOR . 'data';
+$outside = $root . DIRECTORY_SEPARATOR . 'state';
+$contracts = $root . DIRECTORY_SEPARATOR . 'contracts';
+$sibling = $root . DIRECTORY_SEPARATOR . 'site-portal' . DIRECTORY_SEPARATOR . 'portal-state';
+foreach ([$site, $api, $hidden, $inside, $outside, $contracts, $sibling] as $dir) {
+    if (!mkdir($dir, 0700, true) && !is_dir($dir)) {
+        fwrite(STDERR, "Could not create {$dir}\n");
+        exit(1);
+    }
+}
+$_SERVER['DOCUMENT_ROOT'] = $site;
+check(portal_outside_web($outside, $api, true) !== null, 'state directory outside the site is accepted');
+check(portal_outside_web($sibling, $api, true) !== null, 'portal folder beside the site is accepted');
+check(portal_outside_web($hidden, $api, true) === null, 'directory inside the site is rejected');
+check(portal_outside_web($inside, $api, true) === null, 'directory inside the API is rejected');
+
+file_put_contents($contracts . DIRECTORY_SEPARATOR . 'cus_ok.pdf', '%PDF-1.4');
+$contract = portal_contract_file($contracts, 'cus_ok');
+check(is_string($contract) && str_ends_with($contract, 'cus_ok.pdf'), 'contract file resolves by customer id');
+check(portal_contract_file($contracts, 'cus_ok/../cus_ok') === null, 'contract id cannot contain a path');
+check(portal_contract_file($contracts, '../contact-secrets') === null, 'contract id must be a customer id');
+$secret = $root . DIRECTORY_SEPARATOR . 'secret.pdf';
+file_put_contents($secret, 'secret');
+$link = $contracts . DIRECTORY_SEPARATOR . 'cus_link.pdf';
+$linked = @symlink($secret, $link);
+if (!$linked && PHP_OS_FAMILY !== 'Windows') {
+    check(false, 'symlink escape can be staged');
+} elseif ($linked) {
+    check(portal_contract_file($contracts, 'cus_link') === null, 'contract symlink outside the folder is rejected');
+}
+
+check(portal_prepare_state($outside), 'state folders can be created');
+$jti = bin2hex(random_bytes(16));
+check(portal_spend($outside, $jti, time() + 60) === 'ok', 'sign-in token can be spent once');
+check(portal_spend($outside, $jti, time() + 60) === 'spent', 'spent sign-in token cannot be reused');
+check(portal_allow($outside, 'email:client@example.com', 2, 600), 'first sign-in request is allowed');
+check(portal_allow($outside, 'email:client@example.com', 2, 600), 'second sign-in request is allowed');
+check(!portal_allow($outside, 'email:client@example.com', 2, 600), 'third sign-in request is limited');
+
+$cleanup = new RecursiveIteratorIterator(
+    new RecursiveDirectoryIterator($root, FilesystemIterator::SKIP_DOTS),
+    RecursiveIteratorIterator::CHILD_FIRST,
+);
+foreach ($cleanup as $item) {
+    if ($item->isDir()) {
+        rmdir($item->getPathname());
+    } else {
+        unlink($item->getPathname());
+    }
+}
+rmdir($root);
+
+if ($failures !== 0) {
+    fwrite(STDERR, "{$failures} portal unit check(s) failed.\n");
+    exit(1);
+}
+echo "All portal unit checks passed.\n";

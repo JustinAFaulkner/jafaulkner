@@ -1,0 +1,1244 @@
+<?php
+// Portal helpers. No secrets are hardcoded. portal.php is the only entry point.
+
+declare(strict_types=1);
+
+const PORTAL_STRIPE_VERSION = '2024-11-20.acacia';
+const PORTAL_COOKIE = '__Host-portal';
+const PORTAL_LINK_TTL = 600;
+const PORTAL_COOKIE_TTL = 28800;
+const PORTAL_MAX_CENTS = 25000000;
+
+function portal_main(string $apiDir): never
+{
+    $config = portal_config($apiDir);
+    if ($config === null) {
+        portal_json(503, ['error' => 'The client portal is not available right now.']);
+    }
+
+    $method = $_SERVER['REQUEST_METHOD'] ?? 'GET';
+    $action = $_GET['action'] ?? '';
+    if (!is_string($action) || !preg_match('/^[a-z-]{1,32}$/', $action)) {
+        portal_json(404, ['error' => 'Not found']);
+    }
+
+    if ($method === 'POST' && !portal_origin_ok($config['base'])) {
+        portal_json(403, ['error' => 'Forbidden']);
+    }
+
+    switch ($action) {
+        case 'request-link':
+            if ($method !== 'POST') {
+                portal_json(405, ['error' => 'Method not allowed']);
+            }
+            portal_request_link($config);
+        case 'redeem':
+            if ($method !== 'POST') {
+                portal_json(405, ['error' => 'Method not allowed']);
+            }
+            portal_redeem($config);
+        case 'logout':
+            if ($method !== 'POST') {
+                portal_json(405, ['error' => 'Method not allowed']);
+            }
+            portal_cookie('', time() - 3600);
+            portal_json(200, ['ok' => true]);
+        case 'session':
+            if ($method !== 'GET') {
+                portal_json(405, ['error' => 'Method not allowed']);
+            }
+            $actor = portal_actor($config);
+            if ($actor === null) {
+                portal_json(200, ['authenticated' => false]);
+            }
+            portal_json(200, [
+                'authenticated' => true,
+                'email' => $actor['email'],
+                'role' => $actor['role'],
+            ]);
+        case 'invoices':
+            if ($method !== 'GET') {
+                portal_json(405, ['error' => 'Method not allowed']);
+            }
+            $actor = portal_require_actor($config);
+            portal_list_invoices($config, $actor);
+        case 'contract':
+            if ($method !== 'GET') {
+                portal_json(405, ['error' => 'Method not allowed']);
+            }
+            $actor = portal_require_actor($config);
+            portal_contract($config, $actor);
+        case 'invoice':
+            if ($method !== 'POST') {
+                portal_json(405, ['error' => 'Method not allowed']);
+            }
+            $actor = portal_require_actor($config);
+            if ($actor['role'] !== 'admin') {
+                portal_json(403, ['error' => 'Forbidden']);
+            }
+            portal_create_invoice($config);
+        default:
+            portal_json(404, ['error' => 'Not found']);
+    }
+}
+
+function portal_request_link(array $config): never
+{
+    $body = portal_body();
+    $email = portal_email($body['email'] ?? null);
+    if ($email === null) {
+        portal_json(400, ['error' => 'Invalid email address']);
+    }
+    $trap = $body['company_url'] ?? '';
+    if (!is_string($trap)) {
+        portal_json(400, ['error' => 'Invalid request body']);
+    }
+    if (trim($trap) !== '') {
+        portal_json(200, ['ok' => true]);
+    }
+    if (!portal_allow($config['state'], 'email:' . $email, 3, 600) || !portal_allow($config['state'], 'ip:' . portal_ip(), 20, 600)) {
+        portal_json(429, ['error' => 'Please wait a few minutes and try again.']);
+    }
+
+    $customers = portal_customers($config, $email, 1);
+    $isAdmin = $email === $config['admin'];
+    $known = $isAdmin || (is_array($customers) && $customers !== []);
+    if ($known) {
+        $token = portal_login_token($email, $config['hmac']);
+        $link = $config['base'] . '/portal#t=' . rawurlencode($token);
+        if (!portal_resend($config, $email, $link)) {
+            error_log('portal.php: sign-in email was not accepted');
+        }
+    }
+    portal_json(200, ['ok' => true]);
+}
+
+function portal_redeem(array $config): never
+{
+    $body = portal_body();
+    $token = $body['token'] ?? '';
+    if (!is_string($token) || strlen($token) < 20 || strlen($token) > 4096) {
+        portal_json(400, ['error' => 'This sign-in link is no longer valid.']);
+    }
+    if (!portal_allow($config['state'], 'redeem:' . portal_ip(), 30, 600)) {
+        portal_json(429, ['error' => 'Please wait a few minutes and try again.']);
+    }
+    $claims = portal_login_open($token, $config['hmac']);
+    if ($claims === null) {
+        portal_json(400, ['error' => 'This sign-in link is no longer valid.']);
+    }
+    $email = $claims['e'];
+    $customers = null;
+    if ($email !== $config['admin']) {
+        $customers = portal_customers($config, $email, 1);
+        if ($customers === null) {
+            portal_json(503, ['error' => 'The client portal is not available right now.']);
+        }
+    }
+    $spent = portal_spend($config['state'], $claims['jti'], $claims['exp']);
+    if ($spent !== 'ok') {
+        portal_json($spent === 'error' ? 503 : 400, [
+            'error' => $spent === 'error'
+                ? 'The client portal is not available right now.'
+                : 'This sign-in link is no longer valid.',
+        ]);
+    }
+    portal_prune_spent($config['state']);
+    if ($email !== $config['admin'] && $customers === []) {
+        portal_json(400, ['error' => 'This sign-in link is no longer valid.']);
+    }
+
+    $sealed = portal_seal(['e' => $email, 'exp' => time() + PORTAL_COOKIE_TTL], $config['box']);
+    portal_cookie($sealed, time() + PORTAL_COOKIE_TTL);
+    portal_json(200, [
+        'ok' => true,
+        'role' => $email === $config['admin'] ? 'admin' : 'client',
+    ]);
+}
+
+function portal_list_invoices(array $config, array $actor): never
+{
+    if ($actor['role'] === 'admin') {
+        $data = portal_stripe($config, 'GET', '/v1/invoices?limit=100&expand[]=data.lines&expand[]=data.customer');
+        if ($data === null) {
+            portal_json(502, ['error' => 'Invoices are unavailable right now.']);
+        }
+        $views = [];
+        foreach ($data['data'] ?? [] as $invoice) {
+            if (!is_array($invoice)) {
+                continue;
+            }
+            $view = portal_invoice_view($invoice, $config['contracts'], null, null);
+            if ($view !== null) {
+                $views[] = $view;
+            }
+        }
+        $truncated = !empty($data['has_more']);
+    } else {
+        $customers = portal_customers($config, $actor['email'], 10);
+        if ($customers === null) {
+            portal_json(502, ['error' => 'Invoices are unavailable right now.']);
+        }
+        $views = [];
+        $truncated = false;
+        foreach ($customers as $customer) {
+            $data = portal_stripe(
+                $config,
+                'GET',
+                '/v1/invoices?customer=' . rawurlencode($customer['id']) . '&limit=100&expand[]=data.lines',
+            );
+            if ($data === null) {
+                portal_json(502, ['error' => 'Invoices are unavailable right now.']);
+            }
+            if (!empty($data['has_more'])) {
+                $truncated = true;
+            }
+            foreach ($data['data'] ?? [] as $invoice) {
+                if (!is_array($invoice) || ($invoice['status'] ?? '') === 'draft') {
+                    continue;
+                }
+                $name = portal_line($customer['name'] ?? '', 120);
+                $view = portal_invoice_view($invoice, $config['contracts'], $customer['id'], $name);
+                if ($view !== null) {
+                    $views[] = $view;
+                }
+            }
+        }
+    }
+
+    usort($views, static fn(array $a, array $b): int => $b['created'] <=> $a['created']);
+    $body = ['role' => $actor['role'], 'invoices' => $views];
+    if ($truncated) {
+        $body['truncated'] = true;
+    }
+    portal_json(200, $body);
+}
+
+function portal_contract(array $config, array $actor): never
+{
+    $invoiceId = $_GET['invoice'] ?? '';
+    if (!is_string($invoiceId) || !preg_match('/^in_[A-Za-z0-9]+$/', $invoiceId)) {
+        portal_json(400, ['error' => 'Not found']);
+    }
+    $invoice = portal_stripe($config, 'GET', '/v1/invoices/' . $invoiceId);
+    if ($invoice === null) {
+        portal_json(404, ['error' => 'Not found']);
+    }
+    $customerId = portal_customer_id($invoice['customer'] ?? null);
+    if ($customerId === null) {
+        portal_json(404, ['error' => 'Not found']);
+    }
+    if ($actor['role'] !== 'admin') {
+        $email = '';
+        if (is_array($invoice['customer'] ?? null)) {
+            $email = portal_email($invoice['customer']['email'] ?? null) ?? '';
+        }
+        if ($email === '') {
+            $customer = portal_stripe($config, 'GET', '/v1/customers/' . $customerId);
+            $email = is_array($customer) ? (portal_email($customer['email'] ?? null) ?? '') : '';
+        }
+        if ($email === '' || $email !== $actor['email']) {
+            portal_json(404, ['error' => 'Not found']);
+        }
+    }
+    $file = portal_contract_file($config['contracts'], $customerId);
+    if ($file === null) {
+        portal_json(404, ['error' => 'No contract on file']);
+    }
+    $size = filesize($file);
+    if ($size === false || $size < 5 || $size > 15 * 1024 * 1024) {
+        portal_json(404, ['error' => 'No contract on file']);
+    }
+    portal_security_headers();
+    header('Content-Type: application/pdf');
+    header('Content-Disposition: inline; filename="contract.pdf"');
+    header('Content-Length: ' . $size);
+    readfile($file);
+    exit;
+}
+
+function portal_create_invoice(array $config): never
+{
+    $parsed = portal_invoice_input(portal_body());
+    if (isset($parsed['error'])) {
+        portal_json(400, ['error' => $parsed['error']]);
+    }
+    $input = $parsed['value'];
+    if (function_exists('set_time_limit')) {
+        @set_time_limit(60);
+    }
+
+    $customers = portal_customers($config, $input['email'], 1);
+    if ($customers === null) {
+        portal_json(502, ['error' => 'Stripe did not accept the invoice.']);
+    }
+    if ($customers === []) {
+        $created = portal_stripe($config, 'POST', '/v1/customers', [
+            'email' => $input['email'],
+            'name' => $input['name'],
+        ], $input['idempotency'] . '-customer');
+        $customerId = is_array($created) ? portal_customer_id($created['id'] ?? null) : null;
+        if ($customerId === null) {
+            portal_json(502, ['error' => 'Stripe did not accept the invoice.']);
+        }
+    } else {
+        $customerId = $customers[0]['id'];
+    }
+
+    $invoiceFields = [
+        'customer' => $customerId,
+        'collection_method' => 'send_invoice',
+        'days_until_due' => $input['days'],
+        'auto_advance' => 'false',
+        'pending_invoice_items_behavior' => 'exclude',
+        'metadata' => ['source' => 'jafaulkner-portal'],
+    ];
+    if ($input['memo'] !== '') {
+        $invoiceFields['description'] = $input['memo'];
+    }
+    $invoice = portal_stripe($config, 'POST', '/v1/invoices', $invoiceFields, $input['idempotency'] . '-invoice');
+    $invoiceId = is_array($invoice) ? ($invoice['id'] ?? '') : '';
+    if (!is_string($invoiceId) || !preg_match('/^in_[A-Za-z0-9]+$/', $invoiceId)) {
+        portal_json(502, ['error' => 'Stripe did not accept the invoice.']);
+    }
+
+    foreach ($input['lines'] as $index => $line) {
+        $item = portal_stripe($config, 'POST', '/v1/invoiceitems', [
+            'customer' => $customerId,
+            'invoice' => $invoiceId,
+            'currency' => 'usd',
+            'description' => $line['description'],
+            'quantity' => $line['quantity'],
+            'unit_amount' => $line['cents'],
+        ], $input['idempotency'] . '-item-' . $index);
+        if ($item === null) {
+            portal_json(502, ['error' => 'Stripe did not accept the invoice. Check the draft in the Stripe Dashboard before trying again.']);
+        }
+    }
+
+    $final = portal_stripe($config, 'POST', '/v1/invoices/' . $invoiceId . '/finalize', [], $input['idempotency'] . '-finalize');
+    if ($final === null) {
+        portal_json(502, ['error' => 'Stripe did not accept the invoice. Check the draft in the Stripe Dashboard before trying again.']);
+    }
+    $sent = portal_stripe($config, 'POST', '/v1/invoices/' . $invoiceId . '/send', [], $input['idempotency'] . '-send');
+    if ($sent === null) {
+        portal_json(502, ['error' => 'Stripe created the invoice but did not send it. Send it from the Stripe Dashboard.']);
+    }
+    $number = $sent['number'] ?? $final['number'] ?? null;
+    $body = ['ok' => true];
+    if (is_string($number) && preg_match('/^[A-Z0-9-]{1,32}$/', $number)) {
+        $body['number'] = $number;
+    }
+    portal_json(200, $body);
+}
+
+function portal_invoice_input(array $body): array
+{
+    $name = portal_line($body['name'] ?? null, 120);
+    if ($name === null) {
+        return ['error' => 'Enter the client name.'];
+    }
+    $email = portal_email($body['email'] ?? null);
+    if ($email === null) {
+        return ['error' => 'Enter a valid client email.'];
+    }
+    $memo = portal_memo($body['memo'] ?? '');
+    if ($memo === null) {
+        return ['error' => 'The note is too long.'];
+    }
+    $days = $body['days_until_due'] ?? 14;
+    if (!is_int($days) || $days < 1 || $days > 90) {
+        return ['error' => 'Due date must be between 1 and 90 days.'];
+    }
+    $key = $body['idempotency_key'] ?? '';
+    if (!is_string($key) || !preg_match('/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/', $key)) {
+        return ['error' => 'Could not send the invoice. Try again.'];
+    }
+    $lines = $body['lines'] ?? null;
+    if (!is_array($lines) || $lines === [] || count($lines) > 20) {
+        return ['error' => 'Add between 1 and 20 line items.'];
+    }
+    $clean = [];
+    foreach ($lines as $line) {
+        if (!is_array($line)) {
+            return ['error' => 'Check the line items and try again.'];
+        }
+        $description = portal_line($line['description'] ?? null, 200);
+        $quantity = $line['quantity'] ?? null;
+        $amount = $line['amount'] ?? null;
+        if ($description === null || !is_int($quantity) || $quantity < 1 || $quantity > 99 || !is_string($amount)) {
+            return ['error' => 'Check the line items and try again.'];
+        }
+        $cents = portal_cents($amount);
+        if ($cents === null || ($cents * $quantity) > PORTAL_MAX_CENTS) {
+            return ['error' => 'Enter a line amount between $1.00 and $250,000.00.'];
+        }
+        $clean[] = [
+            'description' => $description,
+            'quantity' => $quantity,
+            'cents' => $cents,
+        ];
+    }
+    return ['value' => [
+        'name' => $name,
+        'email' => $email,
+        'memo' => $memo,
+        'days' => $days,
+        'idempotency' => $key,
+        'lines' => $clean,
+    ]];
+}
+
+function portal_invoice_view(array $invoice, string $contractsDir, ?string $expectedCustomer, ?string $fallbackName): ?array
+{
+    $id = $invoice['id'] ?? '';
+    if (!is_string($id) || !preg_match('/^in_[A-Za-z0-9]+$/', $id)) {
+        return null;
+    }
+    $customerId = portal_customer_id($invoice['customer'] ?? null);
+    if ($customerId === null) {
+        return null;
+    }
+    if ($expectedCustomer !== null && !portal_same($expectedCustomer, $customerId)) {
+        return null;
+    }
+    $statuses = ['draft', 'open', 'paid', 'uncollectible', 'void'];
+    $status = $invoice['status'] ?? '';
+    if (!is_string($status) || !in_array($status, $statuses, true)) {
+        $status = 'unknown';
+    }
+    $currency = $invoice['currency'] ?? 'usd';
+    if (!is_string($currency) || !preg_match('/^[a-z]{3}$/', $currency)) {
+        $currency = 'usd';
+    }
+    $number = $invoice['number'] ?? null;
+    if (!is_string($number) || !preg_match('/^[A-Z0-9-]{1,32}$/', $number)) {
+        $number = null;
+    }
+    $name = $fallbackName;
+    if (is_array($invoice['customer'] ?? null)) {
+        $expanded = portal_line($invoice['customer']['name'] ?? '', 120);
+        if ($expanded !== null) {
+            $name = $expanded;
+        }
+    }
+    $lines = [];
+    foreach ($invoice['lines']['data'] ?? [] as $line) {
+        if (!is_array($line)) {
+            continue;
+        }
+        $description = portal_line($line['description'] ?? '', 300) ?? 'Line item';
+        $quantity = $line['quantity'] ?? 1;
+        $amount = $line['amount'] ?? 0;
+        $lines[] = [
+            'description' => $description,
+            'quantity' => is_int($quantity) ? $quantity : (int) $quantity,
+            'amount' => is_int($amount) ? $amount : (int) $amount,
+        ];
+        if (count($lines) >= 20) {
+            break;
+        }
+    }
+    return [
+        'id' => $id,
+        'number' => $number,
+        'status' => $status,
+        'currency' => $currency,
+        'total' => is_int($invoice['total'] ?? null) ? $invoice['total'] : (int) ($invoice['total'] ?? 0),
+        'amount_due' => is_int($invoice['amount_due'] ?? null) ? $invoice['amount_due'] : (int) ($invoice['amount_due'] ?? 0),
+        'due_date' => is_int($invoice['due_date'] ?? null) ? $invoice['due_date'] : null,
+        'created' => is_int($invoice['created'] ?? null) ? $invoice['created'] : 0,
+        'hosted_url' => portal_stripe_url($invoice['hosted_invoice_url'] ?? null),
+        'pdf_url' => portal_stripe_url($invoice['invoice_pdf'] ?? null),
+        'customer_name' => $name,
+        'lines' => $lines,
+        'contract' => portal_contract_file($contractsDir, $customerId) !== null,
+        'lines_truncated' => !empty($invoice['lines']['has_more']),
+    ];
+}
+
+function portal_config(string $apiDir): ?array
+{
+    if (!extension_loaded('sodium')) {
+        error_log('portal.php: the sodium extension is not loaded');
+        return null;
+    }
+    $secretsFile = getenv('CONTACT_SECRETS_FILE');
+    if (!is_string($secretsFile) || $secretsFile === '') {
+        $secretsFile = $apiDir . '/contact-secrets.php';
+    }
+    if (!is_file($secretsFile)) {
+        error_log('portal.php: secrets file not found');
+        return null;
+    }
+    $secrets = require $secretsFile;
+    if (!is_array($secrets)) {
+        error_log('portal.php: secrets file must return an array');
+        return null;
+    }
+
+    $stripe = $secrets['STRIPE_SECRET_KEY'] ?? '';
+    // sk_test_ci is not a Stripe key. Tests set PORTAL_CI=1 so the suite can
+    // exercise the portal without calling Stripe. A restricted rk_ key never
+    // takes this path.
+    $fixture = is_string($stripe) && $stripe === 'sk_test_ci' && getenv('PORTAL_CI') === '1';
+    if (!$fixture && (!is_string($stripe) || !preg_match('/^rk_(test|live)_[A-Za-z0-9]{8,}$/', $stripe))) {
+        error_log('portal.php: STRIPE_SECRET_KEY must be a restricted rk_ key');
+        return null;
+    }
+    $resend = $secrets['RESEND_API_KEY'] ?? '';
+    if (!is_string($resend) || !preg_match('/^re_[A-Za-z0-9_\-]{8,}$/', $resend)) {
+        error_log('portal.php: RESEND_API_KEY is missing');
+        return null;
+    }
+    $from = portal_from($secrets['PORTAL_FROM_EMAIL'] ?? '');
+    if ($from === null) {
+        error_log('portal.php: PORTAL_FROM_EMAIL is missing');
+        return null;
+    }
+    $base = $secrets['PORTAL_BASE_URL'] ?? '';
+    if (!is_string($base) || !preg_match('#^https://[a-z0-9.-]+(?::\d+)?(?:/[a-z0-9._~/-]+)?$#i', $base) || str_ends_with($base, '/')) {
+        error_log('portal.php: PORTAL_BASE_URL must be an https origin without a trailing slash');
+        return null;
+    }
+    $admin = portal_email($secrets['PORTAL_ADMIN_EMAIL'] ?? null);
+    if ($admin === null) {
+        error_log('portal.php: PORTAL_ADMIN_EMAIL is missing');
+        return null;
+    }
+    $hmac = portal_key($secrets['PORTAL_HMAC_KEY'] ?? '', 32);
+    $box = portal_key($secrets['PORTAL_BOX_KEY'] ?? '', 32);
+    if ($hmac === null || $box === null) {
+        error_log('portal.php: portal keys must be base64 encodings of 32 bytes');
+        return null;
+    }
+    $state = portal_outside_web($secrets['PORTAL_STATE_DIR'] ?? '', $apiDir, true);
+    $contracts = portal_outside_web($secrets['PORTAL_CONTRACTS_DIR'] ?? '', $apiDir, false);
+    if ($state === null || $contracts === null) {
+        error_log('portal.php: state and contract directories must sit outside the site');
+        return null;
+    }
+    if (!portal_prepare_state($state)) {
+        error_log('portal.php: state directory is not writable');
+        return null;
+    }
+
+    return [
+        'stripe' => $stripe,
+        'fixture' => $fixture,
+        'resend' => $resend,
+        'from' => $from,
+        'base' => $base,
+        'admin' => $admin,
+        'hmac' => $hmac,
+        'box' => $box,
+        'state' => $state,
+        'contracts' => $contracts,
+    ];
+}
+
+function portal_key(mixed $value, int $bytes): ?string
+{
+    if (!is_string($value) || $value === '') {
+        return null;
+    }
+    $raw = base64_decode($value, true);
+    if ($raw === false || strlen($raw) !== $bytes) {
+        return null;
+    }
+    return $raw;
+}
+
+function portal_from(mixed $value): ?string
+{
+    if (!is_string($value) || $value === '' || strlen($value) > 200 || strpbrk($value, "\r\n") !== false) {
+        return null;
+    }
+    if (preg_match('/^([^<>]{1,80}) <([^<>]+)>$/', $value, $matches) === 1) {
+        $email = portal_email($matches[2]);
+        $name = trim($matches[1]);
+        if ($email === null || $name === '') {
+            return null;
+        }
+        return $name . ' <' . $email . '>';
+    }
+    return portal_email($value);
+}
+
+function portal_email(mixed $value): ?string
+{
+    if (!is_string($value)) {
+        return null;
+    }
+    $value = strtolower(trim($value));
+    if ($value === '' || strlen($value) > 254 || strpbrk($value, "\r\n") !== false) {
+        return null;
+    }
+    if (!filter_var($value, FILTER_VALIDATE_EMAIL) || preg_match('/\.[a-z]/', $value) !== 1) {
+        return null;
+    }
+    return $value;
+}
+
+function portal_line(mixed $value, int $max): ?string
+{
+    if (!is_string($value)) {
+        return null;
+    }
+    $value = trim(preg_replace('/\s+/u', ' ', $value) ?? '');
+    $value = strip_tags($value);
+    if ($value === '' || mb_strlen($value) > $max) {
+        return null;
+    }
+    return $value;
+}
+
+function portal_memo(mixed $value): ?string
+{
+    if ($value === null || $value === '') {
+        return '';
+    }
+    if (!is_string($value)) {
+        return null;
+    }
+    $value = trim(preg_replace('/\s+/u', ' ', $value) ?? '');
+    $value = strip_tags($value);
+    if (mb_strlen($value) > 500) {
+        return null;
+    }
+    return $value;
+}
+
+function portal_cents(string $amount): ?int
+{
+    if (preg_match('/^(?:0|[1-9]\d{0,6})(?:\.\d{1,2})?$/', $amount) !== 1) {
+        return null;
+    }
+    $parts = explode('.', $amount, 2);
+    $cents = ((int) $parts[0]) * 100 + (int) str_pad($parts[1] ?? '', 2, '0');
+    if ($cents < 100 || $cents > PORTAL_MAX_CENTS) {
+        return null;
+    }
+    return $cents;
+}
+
+function portal_outside_web(mixed $configured, string $apiDir, bool $writable): ?string
+{
+    if (!is_string($configured) || !portal_absolute($configured)) {
+        return null;
+    }
+    $real = realpath($configured);
+    if ($real === false || !is_dir($real)) {
+        return null;
+    }
+    if ($writable && !is_writable($real)) {
+        return null;
+    }
+    if (!$writable && !is_readable($real)) {
+        return null;
+    }
+    $real = rtrim($real, DIRECTORY_SEPARATOR);
+    $roots = [];
+    $api = realpath($apiDir);
+    if (is_string($api) && $api !== '') {
+        $roots[] = rtrim($api, DIRECTORY_SEPARATOR);
+    }
+    $doc = $_SERVER['DOCUMENT_ROOT'] ?? '';
+    if (is_string($doc) && $doc !== '') {
+        $docReal = realpath($doc);
+        if (is_string($docReal) && $docReal !== '') {
+            $roots[] = rtrim($docReal, DIRECTORY_SEPARATOR);
+        }
+    }
+    foreach ($roots as $root) {
+        if ($root === '') {
+            continue;
+        }
+        if ($real === $root || str_starts_with($real . DIRECTORY_SEPARATOR, $root . DIRECTORY_SEPARATOR)) {
+            return null;
+        }
+    }
+    return $real;
+}
+
+function portal_absolute(string $path): bool
+{
+    if (str_starts_with($path, '/')) {
+        return true;
+    }
+    return preg_match('/^[A-Za-z]:[\\\\\\/]/', $path) === 1;
+}
+
+function portal_prepare_state(string $dir): bool
+{
+    foreach (['spent', 'rl'] as $name) {
+        $path = $dir . DIRECTORY_SEPARATOR . $name;
+        if (is_dir($path)) {
+            continue;
+        }
+        if (!mkdir($path, 0700, true) && !is_dir($path)) {
+            return false;
+        }
+    }
+    return true;
+}
+
+function portal_contract_file(string $dir, string $customerId): ?string
+{
+    if (preg_match('/^cus_[A-Za-z0-9]+$/', $customerId) !== 1) {
+        return null;
+    }
+    $root = realpath($dir);
+    if ($root === false) {
+        return null;
+    }
+    $path = $root . DIRECTORY_SEPARATOR . $customerId . '.pdf';
+    if (!is_file($path)) {
+        return null;
+    }
+    $real = realpath($path);
+    $prefix = rtrim($root, DIRECTORY_SEPARATOR) . DIRECTORY_SEPARATOR;
+    if ($real === false || !str_starts_with($real, $prefix)) {
+        return null;
+    }
+    return $real;
+}
+
+function portal_customer_id(mixed $customer): ?string
+{
+    $id = is_array($customer) ? ($customer['id'] ?? '') : $customer;
+    if (!is_string($id) || preg_match('/^cus_[A-Za-z0-9]+$/', $id) !== 1) {
+        return null;
+    }
+    return $id;
+}
+
+function portal_login_token(string $email, string $hmacKey, int $ttl = PORTAL_LINK_TTL, int $now = 0): string
+{
+    $issued = $now > 0 ? $now : time();
+    $body = portal_b64url(json_encode([
+        'v' => 1,
+        'e' => $email,
+        'exp' => $issued + $ttl,
+        'jti' => bin2hex(random_bytes(16)),
+    ], JSON_THROW_ON_ERROR));
+    return $body . '.' . portal_b64url(hash_hmac('sha256', $body, $hmacKey, true));
+}
+
+function portal_login_open(string $token, string $hmacKey, int $now = 0): ?array
+{
+    $parts = explode('.', $token, 3);
+    if (count($parts) !== 2) {
+        return null;
+    }
+    $mac = portal_b64url_decode($parts[1]);
+    $expect = hash_hmac('sha256', $parts[0], $hmacKey, true);
+    if ($mac === null || strlen($mac) !== strlen($expect) || !hash_equals($expect, $mac)) {
+        return null;
+    }
+    $json = portal_b64url_decode($parts[0]);
+    if ($json === null) {
+        return null;
+    }
+    try {
+        $data = json_decode($json, true, 6, JSON_THROW_ON_ERROR);
+    } catch (JsonException) {
+        return null;
+    }
+    if (!is_array($data) || ($data['v'] ?? null) !== 1) {
+        return null;
+    }
+    $email = portal_email($data['e'] ?? null);
+    $exp = $data['exp'] ?? null;
+    $jti = $data['jti'] ?? null;
+    $current = $now > 0 ? $now : time();
+    if ($email === null || !is_int($exp) || $exp < $current) {
+        return null;
+    }
+    if (!is_string($jti) || preg_match('/^[a-f0-9]{32}$/', $jti) !== 1) {
+        return null;
+    }
+    return ['e' => $email, 'exp' => $exp, 'jti' => $jti];
+}
+
+function portal_seal(array $data, string $key): string
+{
+    $json = json_encode($data, JSON_THROW_ON_ERROR);
+    $nonce = random_bytes(SODIUM_CRYPTO_SECRETBOX_NONCEBYTES);
+    $cipher = sodium_crypto_secretbox($json, $nonce, $key);
+    return portal_b64url($nonce . $cipher);
+}
+
+function portal_open_sealed(string $token, string $key, int $now = 0): ?array
+{
+    if (strlen($token) > 4096) {
+        return null;
+    }
+    $raw = portal_b64url_decode($token);
+    $nonceLen = SODIUM_CRYPTO_SECRETBOX_NONCEBYTES;
+    if ($raw === null || strlen($raw) < $nonceLen + SODIUM_CRYPTO_SECRETBOX_MACBYTES) {
+        return null;
+    }
+    $json = sodium_crypto_secretbox_open(substr($raw, $nonceLen), substr($raw, 0, $nonceLen), $key);
+    if ($json === false) {
+        return null;
+    }
+    try {
+        $data = json_decode($json, true, 6, JSON_THROW_ON_ERROR);
+    } catch (JsonException) {
+        return null;
+    }
+    $email = is_array($data) ? portal_email($data['e'] ?? null) : null;
+    $exp = is_array($data) ? ($data['exp'] ?? null) : null;
+    $current = $now > 0 ? $now : time();
+    if ($email === null || !is_int($exp) || $exp < $current) {
+        return null;
+    }
+    return ['e' => $email, 'exp' => $exp];
+}
+
+function portal_b64url(string $raw): string
+{
+    return rtrim(strtr(base64_encode($raw), '+/', '-_'), '=');
+}
+
+function portal_b64url_decode(string $value): ?string
+{
+    if ($value === '' || preg_match('/^[A-Za-z0-9_-]+$/', $value) !== 1) {
+        return null;
+    }
+    $pad = strlen($value) % 4;
+    if ($pad === 1) {
+        return null;
+    }
+    $b64 = strtr($value, '-_', '+/');
+    if ($pad > 0) {
+        $b64 .= str_repeat('=', 4 - $pad);
+    }
+    $raw = base64_decode($b64, true);
+    return $raw === false ? null : $raw;
+}
+
+function portal_spend(string $dir, string $jti, int $exp): string
+{
+    if (preg_match('/^[a-f0-9]{32}$/', $jti) !== 1) {
+        return 'spent';
+    }
+    $folder = $dir . DIRECTORY_SEPARATOR . 'spent';
+    $folderReal = realpath($folder);
+    $root = realpath($dir);
+    if ($folderReal === false || $root === false || !str_starts_with($folderReal, rtrim($root, DIRECTORY_SEPARATOR) . DIRECTORY_SEPARATOR)) {
+        return 'error';
+    }
+    $path = $folderReal . DIRECTORY_SEPARATOR . $jti;
+    if (is_file($path)) {
+        return 'spent';
+    }
+    $handle = fopen($path, 'x');
+    if ($handle === false) {
+        return is_file($path) ? 'spent' : 'error';
+    }
+    fwrite($handle, (string) $exp);
+    fclose($handle);
+    return 'ok';
+}
+
+function portal_prune_spent(string $dir): void
+{
+    if (random_int(1, 20) !== 1) {
+        return;
+    }
+    $folder = realpath($dir . DIRECTORY_SEPARATOR . 'spent');
+    if ($folder === false) {
+        return;
+    }
+    foreach (glob($folder . DIRECTORY_SEPARATOR . '*') ?: [] as $file) {
+        $base = basename($file);
+        if (preg_match('/^[a-f0-9]{32}$/', $base) !== 1) {
+            continue;
+        }
+        $exp = (int) file_get_contents($file);
+        if ($exp > 0 && $exp < time()) {
+            unlink($file);
+        }
+    }
+}
+
+function portal_allow(string $dir, string $bucket, int $limit, int $window): bool
+{
+    $name = hash('sha256', $bucket);
+    $folder = realpath($dir . DIRECTORY_SEPARATOR . 'rl');
+    if ($folder === false) {
+        return false;
+    }
+    $path = $folder . DIRECTORY_SEPARATOR . $name;
+    $handle = fopen($path, 'c+');
+    if ($handle === false) {
+        return false;
+    }
+    if (!flock($handle, LOCK_EX)) {
+        fclose($handle);
+        return false;
+    }
+    $raw = stream_get_contents($handle);
+    $times = json_decode($raw === false || $raw === '' ? '[]' : $raw, true);
+    if (!is_array($times)) {
+        $times = [];
+    }
+    $now = time();
+    $kept = [];
+    foreach ($times as $stamp) {
+        if (is_int($stamp) && $stamp > $now - $window) {
+            $kept[] = $stamp;
+        }
+    }
+    if (count($kept) >= $limit) {
+        flock($handle, LOCK_UN);
+        fclose($handle);
+        return false;
+    }
+    $kept[] = $now;
+    rewind($handle);
+    ftruncate($handle, 0);
+    fwrite($handle, json_encode($kept));
+    fflush($handle);
+    flock($handle, LOCK_UN);
+    fclose($handle);
+    return true;
+}
+
+function portal_actor(array $config): ?array
+{
+    $raw = $_COOKIE[PORTAL_COOKIE] ?? '';
+    if (!is_string($raw) || $raw === '') {
+        return null;
+    }
+    $data = portal_open_sealed($raw, $config['box']);
+    if ($data === null) {
+        return null;
+    }
+    return [
+        'email' => $data['e'],
+        'role' => $data['e'] === $config['admin'] ? 'admin' : 'client',
+    ];
+}
+
+function portal_require_actor(array $config): array
+{
+    $actor = portal_actor($config);
+    if ($actor === null) {
+        portal_json(401, ['error' => 'Sign in required']);
+    }
+    return $actor;
+}
+
+function portal_cookie(string $value, int $expires): void
+{
+    setcookie(PORTAL_COOKIE, $value, [
+        'expires' => $expires,
+        'path' => '/',
+        'secure' => true,
+        'httponly' => true,
+        'samesite' => 'Lax',
+    ]);
+}
+
+function portal_customers(array $config, string $email, int $limit): ?array
+{
+    $data = portal_stripe($config, 'GET', '/v1/customers?email=' . rawurlencode($email) . '&limit=' . $limit);
+    if ($data === null) {
+        return null;
+    }
+    $rows = [];
+    foreach ($data['data'] ?? [] as $row) {
+        if (!is_array($row)) {
+            continue;
+        }
+        $id = portal_customer_id($row['id'] ?? null);
+        $rowEmail = portal_email($row['email'] ?? null);
+        if ($id === null || $rowEmail === null || $rowEmail !== $email) {
+            continue;
+        }
+        $rows[] = [
+            'id' => $id,
+            'email' => $rowEmail,
+            'name' => is_string($row['name'] ?? null) ? $row['name'] : '',
+        ];
+    }
+    return $rows;
+}
+
+function portal_resend(array $config, string $to, string $link): bool
+{
+    $payload = json_encode([
+        'from' => $config['from'],
+        'to' => [$to],
+        'subject' => 'Sign in to your client portal',
+        'text' => "Use this link to open your invoices. It expires in 10 minutes and works once.\n\n"
+            . $link
+            . "\n\nIf you did not ask for this, you can ignore it.\n",
+    ], JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);
+    [$status] = portal_exchange($config, 'POST', 'https://api.resend.com/emails', [
+        'Authorization: Bearer ' . $config['resend'],
+        'Content-Type: application/json',
+        'User-Agent: jafaulkner-portal/1.0',
+    ], $payload);
+    return $status >= 200 && $status < 300;
+}
+
+function portal_stripe(array $config, string $method, string $path, ?array $form = null, ?string $idempotency = null): ?array
+{
+    $headers = [
+        'Authorization: Bearer ' . $config['stripe'],
+        'Stripe-Version: ' . PORTAL_STRIPE_VERSION,
+        'User-Agent: jafaulkner-portal/1.0',
+    ];
+    $body = null;
+    if ($form !== null) {
+        $headers[] = 'Content-Type: application/x-www-form-urlencoded';
+        $body = http_build_query($form, '', '&', PHP_QUERY_RFC3986);
+    }
+    if ($idempotency !== null && preg_match('/^[A-Za-z0-9-]{8,80}$/', $idempotency) === 1) {
+        $headers[] = 'Idempotency-Key: ' . $idempotency;
+    }
+    [$status, $raw] = portal_exchange($config, $method, 'https://api.stripe.com' . $path, $headers, $body);
+    $mark = strpos($path, '?');
+    $logged = $mark === false ? $path : substr($path, 0, $mark);
+    if ($status < 200 || $status >= 300 || strlen($raw) > 2000000) {
+        error_log('portal.php: stripe ' . $status . ' ' . $logged);
+        return null;
+    }
+    try {
+        $data = json_decode($raw, true, 32, JSON_THROW_ON_ERROR);
+    } catch (JsonException) {
+        error_log('portal.php: stripe response was not JSON ' . $logged);
+        return null;
+    }
+    if (!is_array($data)) {
+        error_log('portal.php: stripe response was empty ' . $logged);
+        return null;
+    }
+    return $data;
+}
+
+function portal_ci_exchange(string $method, string $url, ?string $body): array
+{
+    $log = getenv('PORTAL_FIXTURE_LOG');
+    if (is_string($log) && $log !== '') {
+        file_put_contents($log, $method . ' ' . $url . "\n" . ($body ?? '') . "\n---\n", FILE_APPEND | LOCK_EX);
+    }
+    $parts = parse_url($url);
+    $host = strtolower((string) (is_array($parts) ? ($parts['host'] ?? '') : ''));
+    $path = (string) (is_array($parts) ? ($parts['path'] ?? '') : '');
+    $query = [];
+    parse_str((string) (is_array($parts) ? ($parts['query'] ?? '') : ''), $query);
+    $email = is_string($query['email'] ?? null) ? $query['email'] : '';
+    $customer = is_string($query['customer'] ?? null) ? $query['customer'] : '';
+
+    if ($host === 'api.resend.com' && $path === '/emails' && $method === 'POST') {
+        return [200, '{"id":"email_ci"}'];
+    }
+    if ($path === '/v1/customers' && $method === 'GET') {
+        if ($email === 'down@example.com') {
+            return [500, '{"error":{"type":"api_error"}}'];
+        }
+        if ($email === 'client@example.com') {
+            return [200, json_encode(['data' => [[
+                'id' => 'cus_client',
+                'email' => 'client@example.com',
+                'name' => 'Client',
+            ]]])];
+        }
+        return [200, '{"data":[]}'];
+    }
+    if ($path === '/v1/customers' && $method === 'POST') {
+        return [200, '{"id":"cus_new","email":"newclient@example.com","name":"New Client"}'];
+    }
+    if (preg_match('#^/v1/customers/(cus_[A-Za-z0-9]+)$#', $path, $matches) === 1 && $method === 'GET') {
+        $id = $matches[1];
+        $rowEmail = $id === 'cus_client' ? 'client@example.com' : 'other@example.com';
+        return [200, json_encode(['id' => $id, 'email' => $rowEmail, 'name' => 'Customer'])];
+    }
+    if ($path === '/v1/invoices' && $method === 'GET') {
+        if ($customer === 'cus_other') {
+            return [200, '{"data":[],"has_more":false}'];
+        }
+        return [200, json_encode(['data' => [[
+            'id' => 'in_123',
+            'number' => 'INV-0001',
+            'status' => 'open',
+            'currency' => 'usd',
+            'amount_due' => 150000,
+            'total' => 150000,
+            'due_date' => 1800000000,
+            'created' => 1790000000,
+            'hosted_invoice_url' => 'https://invoice.stripe.com/i/acct_ci/test',
+            'invoice_pdf' => 'https://pay.stripe.com/invoice/acct_ci/pdf',
+            'customer' => [
+                'id' => 'cus_client',
+                'email' => 'client@example.com',
+                'name' => 'Client',
+            ],
+            'lines' => ['data' => [[
+                'description' => 'Homepage refresh',
+                'quantity' => 1,
+                'amount' => 150000,
+            ]]],
+        ]], 'has_more' => false])];
+    }
+    if ($path === '/v1/invoices' && $method === 'POST') {
+        return [200, '{"id":"in_new","number":null,"status":"draft"}'];
+    }
+    if (preg_match('#^/v1/invoices/(in_[A-Za-z0-9]+)/(finalize|send)$#', $path) === 1 && $method === 'POST') {
+        return [200, '{"id":"in_new","number":"INV-0002","status":"open","hosted_invoice_url":"https://invoice.stripe.com/i/acct_ci/new"}'];
+    }
+    if ($path === '/v1/invoiceitems' && $method === 'POST') {
+        return [200, '{"id":"ii_new"}'];
+    }
+    if ($path === '/v1/invoices/in_123' && $method === 'GET') {
+        return [200, '{"id":"in_123","customer":"cus_client"}'];
+    }
+    if ($path === '/v1/invoices/in_other' && $method === 'GET') {
+        return [200, '{"id":"in_other","customer":"cus_other"}'];
+    }
+    return [500, '{"error":{"type":"fixture_miss"}}'];
+}
+
+function portal_exchange(array $config, string $method, string $url, array $headers, ?string $body): array
+{
+    if ($config['fixture']) {
+        return portal_ci_exchange($method, $url, $body);
+    }
+    $options = [
+        'method' => $method,
+        'header' => implode("\r\n", $headers),
+        'timeout' => 12,
+        'ignore_errors' => true,
+        'follow_location' => 0,
+        'max_redirects' => 0,
+    ];
+    if ($body !== null) {
+        $options['content'] = $body;
+    }
+    $context = stream_context_create(['http' => $options]);
+    $result = @file_get_contents($url, false, $context);
+    $status = 0;
+    if (isset($http_response_header[0]) && preg_match('#HTTP/\S+\s+(\d{3})#', $http_response_header[0], $matches) === 1) {
+        $status = (int) $matches[1];
+    }
+    if ($result === false) {
+        return [0, ''];
+    }
+    return [$status, $result];
+}
+
+function portal_stripe_url(mixed $url): ?string
+{
+    if (!is_string($url) || $url === '') {
+        return null;
+    }
+    $parts = parse_url($url);
+    if (!is_array($parts) || ($parts['scheme'] ?? '') !== 'https') {
+        return null;
+    }
+    $host = strtolower((string) ($parts['host'] ?? ''));
+    if ($host !== 'stripe.com' && !str_ends_with($host, '.stripe.com')) {
+        return null;
+    }
+    return $url;
+}
+
+function portal_origin_ok(string $base): bool
+{
+    $expected = portal_expected_origin($base);
+    if ($expected === null) {
+        return false;
+    }
+    $origin = $_SERVER['HTTP_ORIGIN'] ?? '';
+    if (is_string($origin) && $origin !== '') {
+        return portal_same($expected, strtolower($origin));
+    }
+    $fetch = strtolower((string) ($_SERVER['HTTP_SEC_FETCH_SITE'] ?? ''));
+    return $fetch === '' || $fetch === 'same-origin' || $fetch === 'none';
+}
+
+function portal_expected_origin(string $base): ?string
+{
+    $parts = parse_url($base);
+    if (!is_array($parts) || !isset($parts['scheme'], $parts['host'])) {
+        return null;
+    }
+    $origin = strtolower((string) $parts['scheme']) . '://' . strtolower((string) $parts['host']);
+    if (isset($parts['port'])) {
+        $origin .= ':' . $parts['port'];
+    }
+    return $origin;
+}
+
+function portal_same(string $known, string $user): bool
+{
+    if (strlen($known) !== strlen($user)) {
+        return false;
+    }
+    return hash_equals($known, $user);
+}
+
+function portal_ip(): string
+{
+    $ip = $_SERVER['REMOTE_ADDR'] ?? '';
+    if (!is_string($ip) || $ip === '' || strlen($ip) > 64) {
+        return 'unknown';
+    }
+    return $ip;
+}
+
+function portal_body(): array
+{
+    $raw = file_get_contents('php://input');
+    if ($raw === false) {
+        portal_json(400, ['error' => 'Invalid request body']);
+    }
+    if (strlen($raw) > 20000) {
+        portal_json(413, ['error' => 'Payload too large']);
+    }
+    if (trim($raw) === '') {
+        return [];
+    }
+    $type = strtolower((string) ($_SERVER['CONTENT_TYPE'] ?? $_SERVER['HTTP_CONTENT_TYPE'] ?? ''));
+    if (!str_starts_with($type, 'application/json')) {
+        portal_json(400, ['error' => 'Invalid request body']);
+    }
+    try {
+        $data = json_decode($raw, true, 8, JSON_THROW_ON_ERROR);
+    } catch (JsonException) {
+        portal_json(400, ['error' => 'Invalid request body']);
+    }
+    if (!is_array($data)) {
+        portal_json(400, ['error' => 'Invalid request body']);
+    }
+    return $data;
+}
+
+function portal_security_headers(): void
+{
+    header('X-Content-Type-Options: nosniff');
+    header('X-Robots-Tag: noindex');
+    header('Cache-Control: private, no-store');
+    header('Referrer-Policy: no-referrer');
+    header('X-Frame-Options: DENY');
+    header("Content-Security-Policy: frame-ancestors 'none'");
+}
+
+function portal_json(int $status, array $payload): never
+{
+    http_response_code($status);
+    portal_security_headers();
+    header('Content-Type: application/json; charset=utf-8');
+    try {
+        echo json_encode($payload, JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);
+    } catch (JsonException) {
+        http_response_code(500);
+        echo '{"error":"The client portal is not available right now."}';
+    }
+    exit;
+}

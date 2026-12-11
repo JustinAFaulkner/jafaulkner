@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Copy the API into a temp directory.
 # contact.php sends the contact form. mcp.php is a read-only profile server.
+# portal.php is the client portal. It reads extra keys from contact-secrets.php.
 # Neither file has a Composer project or a vendor tree.
 # contact-secrets.php stays on the server and is never staged.
 set +x

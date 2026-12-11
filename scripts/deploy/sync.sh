@@ -145,6 +145,8 @@ EXCLUDE=(
   --exclude 'firebase-service-account.json'
 )
 
+API_ROOT_FILES=(.htaccess contact.php mcp.php portal.php)
+
 load_roots() {
   ROOTS=()
   local name value
@@ -201,7 +203,7 @@ sync_api() {
   fi
 
   local rel parent
-  for rel in .htaccess contact.php mcp.php; do
+  for rel in "${API_ROOT_FILES[@]}"; do
     if [ ! -f "$src/$rel" ]; then
       fail "Staged API is missing ${rel}. No files were changed."
     fi
@@ -217,7 +219,7 @@ sync_api() {
   done
 
   # Copy the root files by name. This does not delete anything else in the API directory.
-  for rel in .htaccess contact.php mcp.php; do
+  for rel in "${API_ROOT_FILES[@]}"; do
     rsync_to "$src/$rel" "$(remote_spec "$api_path/$rel")"
   done
 
@@ -238,7 +240,7 @@ sync_api() {
       "$src/$dir/" "$(remote_spec "$api_path/$dir")/"
   done
   require_secrets "$api_path" after
-  for rel in .htaccess contact.php mcp.php; do
+  for rel in "${API_ROOT_FILES[@]}"; do
     if ! remote_exec "test -f $(q "$api_path/$rel")"; then
       fail "API upload finished without ${rel} on the server."
     fi
@@ -435,10 +437,13 @@ rollback_trees() {
       --exclude 'firebase-service-account.json' \
       "$site_prev/assets/" "$site/assets/"
   fi
+  local rel
+  local -a api_root_includes=()
+  for rel in "${API_ROOT_FILES[@]}"; do
+    api_root_includes+=(--include "$rel")
+  done
   remote_rsync -aI \
-    --include '.htaccess' \
-    --include 'contact.php' \
-    --include 'mcp.php' \
+    "${api_root_includes[@]}" \
     --exclude '*' \
     "$api_prev/" "$api/"
   local dir

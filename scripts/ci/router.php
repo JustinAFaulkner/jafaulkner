@@ -24,6 +24,11 @@ if ($path === '/mcp.php') {
     return true;
 }
 
+if ($path === '/portal.php') {
+    require dirname(__DIR__, 2) . '/api/portal.php';
+    return true;
+}
+
 http_response_code(404);
 echo 'not found';
 return true;
