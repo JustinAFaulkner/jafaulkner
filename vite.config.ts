@@ -1,6 +1,6 @@
 import { defineConfig, type Plugin } from 'vite'
 import react from '@vitejs/plugin-react'
-import { heroBlueprint } from './src/heroBlueprint'
+import { heroBlueprint } from './src/heroBlueprint.ts'
 
 function preloadHero(): Plugin {
   return {
