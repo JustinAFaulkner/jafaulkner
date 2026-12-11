@@ -6,6 +6,20 @@ updates:
     schedule:
       interval: weekly
     target-branch: develop
+    groups:
+      react:
+        patterns:
+          - "react"
+          - "react-dom"
+          - "@types/react"
+          - "@types/react-dom"
+        exclude-patterns:
+          - "react-router"
+          - "react-router-dom"
+      vite:
+        patterns:
+          - "vite"
+          - "@vitejs/plugin-react"
 
   - package-ecosystem: github-actions
     directory: /
