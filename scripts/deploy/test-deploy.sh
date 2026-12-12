@@ -918,6 +918,21 @@ printf '%s\n' '<html></html>' > "$empty_dist/index.html"
   env FRONTEND_SRC="$empty_src" "$deploy/check-frontend-build.sh" "$empty_dist" >/dev/null
 )
 pass "build check accepts this site when it reads no public keys"
+
+preview_dist="$tmp/preview-dist"
+mkdir -p "$preview_dist"
+printf '%s\n' '<html></html>' > "$preview_dist/index.html"
+printf '%s\n' 'portal-preview' > "$preview_dist/app.js"
+set +e
+env -u VITE_API_BASE FRONTEND_SRC="$empty_src" \
+  "$deploy/check-frontend-build.sh" "$preview_dist" >/dev/null 2>&1
+status=$?
+set -e
+if [ "$status" -eq 0 ]; then
+  fail "build check rejects a local portal preview"
+else
+  pass "build check rejects a local portal preview"
+fi
 real_quiet="$(
   unset VITE_API_BASE
   env FRONTEND_SRC="$root/src" "$deploy/check-frontend-env.sh"

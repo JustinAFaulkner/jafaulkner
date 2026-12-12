@@ -17,6 +17,11 @@ if [ ! -f "$dist/index.html" ]; then
   exit 1
 fi
 
+if grep -R -q -F -- 'portal-preview' "$dist"; then
+  echo "The production build contains the local portal preview." >&2
+  exit 1
+fi
+
 script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 "$script_dir/check-frontend-env.sh" "$dist"
 
