@@ -5,6 +5,8 @@ const draw = {
   pathLength: 1,
 } as const
 
+const SCHEMATIC_HEIGHT = 252
+
 function SchematicFrame({
   label,
   children,
@@ -13,8 +15,8 @@ function SchematicFrame({
   children: React.ReactNode
 }) {
   return (
-    <figure className="schematic" aria-label={label}>
-      <svg viewBox="0 0 640 300" fill="none" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <figure className="schematic" style={{ aspectRatio: `640 / ${SCHEMATIC_HEIGHT}` }} aria-label={label}>
+      <svg viewBox={`0 0 640 ${SCHEMATIC_HEIGHT}`} fill="none" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
         {children}
       </svg>
     </figure>
@@ -80,6 +82,71 @@ function usePaymentFlow(active: boolean) {
 function stepBetween(step: FlowStep, from: FlowStep, to: FlowStep) {
   const index = flowSteps.indexOf(step)
   return index >= flowSteps.indexOf(from) && index <= flowSteps.indexOf(to)
+}
+
+const encryptSteps = ['idle', 'requestSheen', 'requestDot', 'routeHit', 'routeSheen', 'outboundDot', 'lockHit', 'rest'] as const
+type EncryptStep = (typeof encryptSteps)[number]
+
+const encryptTimeline: { step: EncryptStep; at: number }[] = [
+  { step: 'requestSheen', at: 0 },
+  { step: 'requestDot', at: 900 },
+  { step: 'routeHit', at: 3400 },
+  { step: 'routeSheen', at: 3600 },
+  { step: 'outboundDot', at: 4700 },
+  { step: 'lockHit', at: 7200 },
+  { step: 'rest', at: 8400 },
+]
+const ENCRYPT_CYCLE_MS = 10200
+
+const encryptRoutes = [
+  {
+    id: 'shared',
+    inbound: 'M164 144H200H212L228 96H248',
+    outbound: 'M376 96H420L508 144',
+    clip: 'encrypt-shared-clip',
+    box: { x: 248, y: 74 },
+  },
+  {
+    id: 'gateway',
+    inbound: 'M164 144H200H212L228 192H248',
+    outbound: 'M376 192H420L508 144',
+    clip: 'encrypt-gateway-clip',
+    box: { x: 248, y: 170 },
+  },
+] as const
+
+type EncryptFlow = { step: EncryptStep; cycle: number }
+
+const idleEncrypt: EncryptFlow = { step: 'idle', cycle: 0 }
+
+function useEncryptionFlow(active: boolean) {
+  const [flow, setFlow] = useState<EncryptFlow>(idleEncrypt)
+
+  useEffect(() => {
+    setFlow(idleEncrypt)
+    if (!active || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
+
+    const timers: number[] = []
+    const at = (ms: number, run: () => void) => timers.push(window.setTimeout(run, ms))
+
+    const scheduleCycle = (cycle: number, offset: number) => {
+      at(offset, () => setFlow({ step: 'requestSheen', cycle }))
+      encryptTimeline.slice(1).forEach(({ step, at: time }) => {
+        at(offset + time, () => setFlow((current) => ({ ...current, step })))
+      })
+      at(offset + ENCRYPT_CYCLE_MS, () => scheduleCycle(cycle + 1, 0))
+    }
+
+    scheduleCycle(0, FLOW_START_DELAY)
+    return () => timers.forEach((timer) => window.clearTimeout(timer))
+  }, [active])
+
+  return flow
+}
+
+function encryptStepBetween(step: EncryptStep, from: EncryptStep, to: EncryptStep) {
+  const index = encryptSteps.indexOf(step)
+  return index >= encryptSteps.indexOf(from) && index <= encryptSteps.indexOf(to)
 }
 
 export function PaymentGatewaySchematic({ active }: { active: boolean }) {
@@ -185,81 +252,151 @@ export function PaymentGatewaySchematic({ active }: { active: boolean }) {
       <text className="schematic-label schematic-caption schematic-fade" x="540" y="238" textAnchor="middle" style={{ ['--d' as string]: '1.7s' }}>
         PAYMENT GATEWAY
       </text>
-
-      <rect className="schematic-guide schematic-fade" x="44" y="256" width="552" height="28" rx="6" strokeWidth="0.8" strokeDasharray="3 3" style={{ ['--o' as string]: 0.85, ['--d' as string]: '1.75s' }} />
-      <text className="schematic-label schematic-label-sm schematic-fade" x="320" y="274" textAnchor="middle" style={{ ['--d' as string]: '1.95s' }}>
-        TOKENEX · PAN NEVER STORED
-      </text>
     </SchematicFrame>
   )
 }
 
-export function EncryptionSchematic() {
-  return (
-    <SchematicFrame label="Card fields are sealed in the browser. The gateway picks a TokenEx or Verifone route, and the page receives an opaque token.">
-      <path className="schematic-guide schematic-fade" d="M20 140H620" strokeWidth="0.6" strokeDasharray="12 3 2 3" style={{ ['--o' as string]: 0.5, ['--d' as string]: '0.05s' }} />
-      <path className="schematic-guide schematic-fade" d="M104 24V248" strokeWidth="0.6" strokeDasharray="12 3 2 3" style={{ ['--o' as string]: 0.4, ['--d' as string]: '0.1s' }} />
-      <path className="schematic-guide schematic-fade" d="M300 24V248" strokeWidth="0.6" strokeDasharray="12 3 2 3" style={{ ['--o' as string]: 0.4, ['--d' as string]: '0.12s' }} />
-      <path className="schematic-guide schematic-fade" d="M524 24V248" strokeWidth="0.6" strokeDasharray="12 3 2 3" style={{ ['--o' as string]: 0.4, ['--d' as string]: '0.14s' }} />
+export function EncryptionSchematic({ active }: { active: boolean }) {
+  const flow = useEncryptionFlow(active)
+  const route = encryptRoutes[flow.cycle % encryptRoutes.length]
+  const routeActive = encryptStepBetween(flow.step, 'routeHit', 'lockHit')
+  const unlocked = flow.step !== 'idle' && flow.step !== 'lockHit' && flow.step !== 'rest'
+  const lockHit = flow.step === 'lockHit'
 
-      <circle className="schematic-guide schematic-fade" cx="104" cy="132" r="62" strokeWidth="0.7" strokeDasharray="4 4" style={{ ['--o' as string]: 0.55, ['--d' as string]: '0.25s' }} />
+  return (
+    <SchematicFrame label="The client browser requests the script. Routing serves the matching encryption script, the page encrypts the card fields, and the payment request carries the encrypted info.">
+      <defs>
+        <linearGradient id="encrypt-sheen-violet" x1="0" y1="0" x2="1" y2="0">
+          <stop offset="0" stopColor="var(--schematic-sheen)" stopOpacity="0" />
+          <stop offset="0.5" stopColor="var(--schematic-sheen)" stopOpacity="0.55" />
+          <stop offset="1" stopColor="var(--schematic-sheen)" stopOpacity="0" />
+        </linearGradient>
+        <linearGradient id="encrypt-sheen-white" x1="0" y1="0" x2="1" y2="0">
+          <stop offset="0" stopColor="var(--schematic-sheen-hot)" stopOpacity="0" />
+          <stop offset="0.5" stopColor="var(--schematic-sheen-hot)" stopOpacity="0.5" />
+          <stop offset="1" stopColor="var(--schematic-sheen-hot)" stopOpacity="0" />
+        </linearGradient>
+        <clipPath id="encrypt-request-clip">
+          <rect x="44" y="96" width="120" height="96" rx="12" />
+        </clipPath>
+        <clipPath id="encrypt-shared-clip">
+          <rect x="248" y="74" width="128" height="44" rx="8" />
+        </clipPath>
+        <clipPath id="encrypt-gateway-clip">
+          <rect x="248" y="170" width="128" height="44" rx="8" />
+        </clipPath>
+      </defs>
+      <path className="schematic-guide schematic-fade" d="M20 146H620" strokeWidth="0.6" strokeDasharray="12 3 2 3" style={{ ['--o' as string]: 0.5, ['--d' as string]: '0.05s' }} />
+      <path className="schematic-guide schematic-fade" d="M104 24V248" strokeWidth="0.6" strokeDasharray="12 3 2 3" style={{ ['--o' as string]: 0.4, ['--d' as string]: '0.1s' }} />
+      <path className="schematic-guide schematic-fade" d="M312 24V248" strokeWidth="0.6" strokeDasharray="12 3 2 3" style={{ ['--o' as string]: 0.4, ['--d' as string]: '0.12s' }} />
+      <path className="schematic-guide schematic-fade" d="M540 24V248" strokeWidth="0.6" strokeDasharray="12 3 2 3" style={{ ['--o' as string]: 0.4, ['--d' as string]: '0.14s' }} />
+
+      <path className="schematic-guide schematic-fade" d="M44 36V20" strokeWidth="0.8" style={{ ['--d' as string]: '0.2s' }} />
+      <path className="schematic-guide schematic-fade" d="M164 36V20" strokeWidth="0.8" style={{ ['--d' as string]: '0.2s' }} />
+      <path className="schematic-guide schematic-fade" d="M44 28H164" strokeWidth="0.8" style={{ ['--d' as string]: '0.28s' }} />
+      <text className="schematic-label schematic-label-sm schematic-fade" x="104" y="18" textAnchor="middle" style={{ ['--d' as string]: '0.4s' }}>
+        SCRIPT REQUEST
+      </text>
 
       <g className="schematic-violet">
-        <rect className="schematic-halo schematic-draw" x="48" y="90" width="112" height="84" rx="12" strokeWidth="5" style={{ ['--t' as string]: '0.9s', ['--d' as string]: '0.2s' }} {...draw} />
-        <rect className="schematic-draw" x="48" y="90" width="112" height="84" rx="12" strokeWidth="2" style={{ ['--t' as string]: '0.9s', ['--d' as string]: '0.2s' }} {...draw} />
-        <path className="schematic-draw" d="M64 114h52M64 130h36M64 146h46" strokeWidth="1.4" style={{ ['--t' as string]: '0.5s', ['--d' as string]: '0.55s' }} {...draw} />
-        <path className="schematic-draw" d="M128 102h14v12h-10v8" strokeWidth="1.2" style={{ ['--t' as string]: '0.4s', ['--d' as string]: '0.7s' }} {...draw} />
+        <rect className="schematic-halo schematic-draw" x="44" y="96" width="120" height="96" rx="12" strokeWidth="5" style={{ ['--t' as string]: '0.9s', ['--d' as string]: '0.15s' }} {...draw} />
+        <rect className="schematic-draw" x="44" y="96" width="120" height="96" rx="12" strokeWidth="2" style={{ ['--t' as string]: '0.9s', ['--d' as string]: '0.15s' }} {...draw} />
+        <path className="schematic-draw" d="M58 122h52M58 138h36M58 154h46" strokeWidth="1.4" style={{ ['--t' as string]: '0.5s', ['--d' as string]: '0.55s' }} {...draw} />
+        <path className="schematic-draw" d="M128 108h16v14h-10v8" strokeWidth="1.2" style={{ ['--t' as string]: '0.4s', ['--d' as string]: '0.7s' }} {...draw} />
       </g>
-      <text className="schematic-label schematic-caption schematic-fade" x="104" y="198" textAnchor="middle" style={{ ['--d' as string]: '0.75s' }}>
-        FIG. A · FIELDS
-      </text>
-      <text className="schematic-label schematic-label-sm schematic-fade" x="104" y="216" textAnchor="middle" style={{ ['--d' as string]: '0.85s' }}>
-        IN THE BROWSER
+      {encryptStepBetween(flow.step, 'requestSheen', 'requestDot') && (
+        <g key={`encrypt-request-sheen-${flow.cycle}`} clipPath="url(#encrypt-request-clip)">
+          <rect className="schematic-sheen schematic-sheen-request" x="-16" y="90" width="60" height="108" fill="url(#encrypt-sheen-violet)" stroke="none" />
+        </g>
+      )}
+      <text className="schematic-label schematic-caption schematic-fade" x="104" y="238" textAnchor="middle" style={{ ['--d' as string]: '0.7s' }}>
+        CLIENT BROWSER
       </text>
 
-      <path className="schematic-draw schematic-paper" d="M160 132h70" strokeWidth="1.4" style={{ ['--t' as string]: '0.35s', ['--d' as string]: '0.7s' }} {...draw} />
+      <path className="schematic-draw schematic-paper" d="M164 144h36" strokeWidth="1.4" opacity="0.38" style={{ ['--t' as string]: '0.4s', ['--d' as string]: '0.65s' }} {...draw} />
+      {flow.step === 'requestDot' && (
+        <circle
+          key={`encrypt-in-${flow.cycle}`}
+          className={`schematic-route-pulse schematic-flow-dot schematic-flow-dot-encrypt schematic-flow-dot-encrypt-in-${route.id}`}
+          cx="0"
+          cy="0"
+          r="3.5"
+        />
+      )}
+
+      <path className="schematic-guide schematic-fade" d="M242 36V20" strokeWidth="0.8" style={{ ['--d' as string]: '0.35s' }} />
+      <path className="schematic-guide schematic-fade" d="M382 36V20" strokeWidth="0.8" style={{ ['--d' as string]: '0.35s' }} />
+      <path className="schematic-guide schematic-fade" d="M242 28H382" strokeWidth="0.8" style={{ ['--d' as string]: '0.42s' }} />
+      <text className="schematic-label schematic-label-sm schematic-fade" x="312" y="18" textAnchor="middle" style={{ ['--d' as string]: '0.5s' }}>
+        ROUTING &amp; USE
+      </text>
 
       <g className="schematic-paper">
-        <path className="schematic-draw" d="M230 132h36l28-46h36M294 132h36M230 132h36l28 46h36" strokeWidth="1.25" style={{ ['--t' as string]: '0.7s', ['--d' as string]: '0.9s' }} {...draw} />
+        <path className="schematic-draw" d="M200 144h12l16-48h20M200 144h12l16 48h20" strokeWidth="1.25" style={{ ['--t' as string]: '0.7s', ['--d' as string]: '0.9s' }} {...draw} />
       </g>
-
+      <rect className={`schematic-route-glow ${routeActive && route.id === 'shared' ? 'is-active' : ''}`} x="248" y="74" width="128" height="44" rx="8" strokeWidth="5" />
+      <rect className={`schematic-route-glow ${routeActive && route.id === 'gateway' ? 'is-active' : ''}`} x="248" y="170" width="128" height="44" rx="8" strokeWidth="5" />
       <g className="schematic-lilac">
-        <rect className="schematic-draw" x="330" y="70" width="132" height="36" rx="8" strokeWidth="1.6" style={{ ['--t' as string]: '0.45s', ['--d' as string]: '1.15s' }} {...draw} />
-        <rect className="schematic-draw" x="330" y="158" width="132" height="36" rx="8" strokeWidth="1.6" style={{ ['--t' as string]: '0.45s', ['--d' as string]: '1.25s' }} {...draw} />
+        <rect className="schematic-draw" x="248" y="74" width="128" height="44" rx="8" strokeWidth="1.6" style={{ ['--t' as string]: '0.45s', ['--d' as string]: '1.15s' }} {...draw} />
+        <rect className="schematic-draw" x="248" y="170" width="128" height="44" rx="8" strokeWidth="1.6" style={{ ['--t' as string]: '0.45s', ['--d' as string]: '1.25s' }} {...draw} />
       </g>
-      <text className="schematic-label schematic-label-sm schematic-fade" x="396" y="93" textAnchor="middle" style={{ ['--d' as string]: '1.35s' }}>
+      {flow.step === 'routeSheen' && (
+        <g key={`encrypt-route-sheen-${flow.cycle}`} clipPath={`url(#${route.clip})`}>
+          <rect
+            className="schematic-sheen schematic-sheen-encrypt-route"
+            x={route.box.x - 56}
+            y={route.box.y - 8}
+            width="52"
+            height="60"
+            fill="url(#encrypt-sheen-white)"
+            stroke="none"
+          />
+        </g>
+      )}
+      <text className="schematic-label schematic-label-sm schematic-fade" x="312" y="92" textAnchor="middle" style={{ ['--d' as string]: '1.35s' }}>
         TOKENEX
       </text>
-      <text className="schematic-label schematic-label-sm schematic-fade" x="396" y="181" textAnchor="middle" style={{ ['--d' as string]: '1.45s' }}>
-        VERIFONE
-      </text>
-      <text className="schematic-label schematic-label-sm schematic-fade" x="396" y="122" textAnchor="middle" style={{ ['--d' as string]: '1.4s' }}>
+      <text className="schematic-label schematic-caption schematic-fade" x="312" y="108" textAnchor="middle" style={{ ['--d' as string]: '1.4s' }}>
         SHARED ROUTE
       </text>
-      <text className="schematic-label schematic-label-sm schematic-fade" x="396" y="210" textAnchor="middle" style={{ ['--d' as string]: '1.5s' }}>
-        DIRECT
+      <text className="schematic-label schematic-label-sm schematic-fade" x="312" y="196" textAnchor="middle" style={{ ['--d' as string]: '1.45s' }}>
+        GATEWAY SPECIFIC
       </text>
-      <text className="schematic-label schematic-caption schematic-fade" x="300" y="236" textAnchor="middle" style={{ ['--d' as string]: '1.2s' }}>
-        FIG. B · ROUTE
+      <text className="schematic-label schematic-caption schematic-fade" x="312" y="238" textAnchor="middle" style={{ ['--d' as string]: '1.05s' }}>
+        SERVE SCRIPT · ENCRYPT
       </text>
 
-      <path className="schematic-draw schematic-violet" d="M462 88h22l28 44M462 176h22l28-44" strokeWidth="1.25" style={{ ['--t' as string]: '0.5s', ['--d' as string]: '1.45s' }} {...draw} />
+      <path className="schematic-draw schematic-violet" d="M376 96h44l88 48M376 192h44l88-48" strokeWidth="1.25" style={{ ['--t' as string]: '0.5s', ['--d' as string]: '1.45s' }} {...draw} />
+      {flow.step === 'outboundDot' && (
+        <circle
+          key={`encrypt-out-${flow.cycle}`}
+          className={`schematic-route-pulse schematic-flow-dot schematic-flow-dot-encrypt schematic-flow-dot-encrypt-out-${route.id}`}
+          cx="0"
+          cy="0"
+          r="3.5"
+        />
+      )}
 
-      <g className="schematic-violet">
-        <path className="schematic-halo schematic-draw" d="M548 96l34 36-34 36-34-36z" strokeWidth="5" style={{ ['--t' as string]: '0.7s', ['--d' as string]: '1.55s' }} {...draw} />
-        <path className="schematic-draw" d="M548 96l34 36-34 36-34-36z" strokeWidth="2" style={{ ['--t' as string]: '0.7s', ['--d' as string]: '1.55s' }} {...draw} />
-        <path className="schematic-draw" d="M548 112l20 20-20 20-20-20z" strokeWidth="0.8" style={{ ['--t' as string]: '0.5s', ['--d' as string]: '1.75s' }} {...draw} />
+      <path className="schematic-guide schematic-fade" d="M470 36V20" strokeWidth="0.8" style={{ ['--d' as string]: '0.35s' }} />
+      <path className="schematic-guide schematic-fade" d="M610 36V20" strokeWidth="0.8" style={{ ['--d' as string]: '0.35s' }} />
+      <path className="schematic-guide schematic-fade" d="M470 28H610" strokeWidth="0.8" style={{ ['--d' as string]: '0.42s' }} />
+      <text className="schematic-label schematic-label-sm schematic-fade" x="540" y="18" textAnchor="middle" style={{ ['--d' as string]: '0.5s' }}>
+        ENCRYPTED INFO
+      </text>
+
+      <g className={`schematic-violet schematic-lock ${unlocked ? 'is-unlocked' : 'is-locked'} ${lockHit ? 'is-hit' : ''}`}>
+        <g className="schematic-lock-shackle">
+          <path className="schematic-halo schematic-draw" d="M522 122V104a18 18 0 0 1 36 0v36" strokeWidth="5" style={{ ['--t' as string]: '0.45s', ['--d' as string]: '1.7s' }} {...draw} />
+          <path className="schematic-draw" d="M522 122V104a18 18 0 0 1 36 0v36" strokeWidth="2.2" style={{ ['--t' as string]: '0.45s', ['--d' as string]: '1.7s' }} {...draw} />
+        </g>
+        <rect className="schematic-lock-body schematic-fade" x="508" y="122" width="64" height="46" rx="5" style={{ ['--d' as string]: '1.55s' }} />
+        <rect className="schematic-halo schematic-draw" x="508" y="122" width="64" height="46" rx="5" strokeWidth="5" style={{ ['--t' as string]: '0.55s', ['--d' as string]: '1.55s' }} {...draw} />
+        <rect className="schematic-draw" x="508" y="122" width="64" height="46" rx="5" strokeWidth="2" style={{ ['--t' as string]: '0.55s', ['--d' as string]: '1.55s' }} {...draw} />
+        <circle className="schematic-draw" cx="540" cy="141" r="3.6" strokeWidth="1.5" style={{ ['--t' as string]: '0.3s', ['--d' as string]: '1.85s' }} {...draw} />
+        <path className="schematic-draw" d="M540 144.5v9" strokeWidth="1.5" style={{ ['--t' as string]: '0.25s', ['--d' as string]: '1.95s' }} {...draw} />
       </g>
-      <text className="schematic-label schematic-label-sm schematic-fade" x="548" y="136" textAnchor="middle" style={{ ['--d' as string]: '1.9s' }}>
-        TOKEN
-      </text>
-      <text className="schematic-label schematic-caption schematic-fade" x="548" y="196" textAnchor="middle" style={{ ['--d' as string]: '1.85s' }}>
-        FIG. C · OPAQUE
-      </text>
-
-      <rect className="schematic-guide schematic-fade" x="44" y="256" width="552" height="28" rx="6" strokeWidth="0.8" strokeDasharray="3 3" style={{ ['--o' as string]: 0.85, ['--d' as string]: '1.8s' }} />
-      <text className="schematic-label schematic-label-sm schematic-fade" x="320" y="274" textAnchor="middle" style={{ ['--d' as string]: '2s' }}>
-        BROWSER-BASED ENCRYPTION · OPAQUE TOKEN
+      <text className="schematic-label schematic-caption schematic-fade" x="540" y="238" textAnchor="middle" style={{ ['--d' as string]: '1.85s' }}>
+        SENT WITH PAYMENT
       </text>
     </SchematicFrame>
   )

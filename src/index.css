@@ -364,17 +364,152 @@
   }
 
   .schematic-sheen,
-  .schematic-wheel-card.is-hit {
+  .schematic-wheel-card.is-hit,
+  .schematic-lock.is-hit {
     animation: none;
+  }
+
+  .schematic-lock-shackle,
+  .schematic-route-glow {
+    transition: none;
   }
 }
 
 .schematic {
   position: relative;
   width: 100%;
-  aspect-ratio: 640 / 300;
+  aspect-ratio: 640 / 252;
   overflow: hidden;
   background: transparent;
+}
+
+.schematic.schematic-tall {
+  width: min(100%, 32rem);
+  margin-left: 0;
+  margin-right: auto;
+}
+
+.tour-board-shell {
+  container-type: inline-size;
+}
+
+.tour-board {
+  display: grid;
+  grid-template-columns: minmax(0, 32rem);
+  gap: 1.25rem 2rem;
+  align-items: start;
+}
+
+@container (min-width: 60rem) {
+  .tour-board {
+    grid-template-columns: minmax(0, 32rem) minmax(26rem, 1fr);
+  }
+}
+
+.tour-live {
+  padding-top: 0.15rem;
+  opacity: 0;
+}
+
+.is-open .tour-live {
+  opacity: 1;
+  transition: opacity 0.85s cubic-bezier(0.22, 0.61, 0.36, 1) 0.35s;
+}
+
+.tour-live-kicker,
+.tour-live-kind,
+.tour-live-route,
+.tour-live-meta {
+  margin: 0;
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
+}
+
+.tour-live-kicker,
+.tour-live-kind {
+  color: var(--schematic-label);
+  font-size: 12px;
+  font-weight: 500;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.tour-live-kicker {
+  margin-bottom: 0.85rem;
+}
+
+.tour-live ul {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1.05rem 1.35rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.tour-live-trip {
+  min-width: 0;
+  opacity: 0.34;
+  transition: opacity 0.35s ease;
+}
+
+.tour-live-trip.is-active {
+  opacity: 1;
+}
+
+.tour-live-route {
+  margin-top: 0.28rem;
+  color: rgb(var(--c-on-surface));
+  font-size: 13px;
+  letter-spacing: 0.03em;
+  line-height: 1.35;
+}
+
+.tour-live-trip.is-ground .tour-live-route,
+.tour-live-trip.is-ground .tour-live-kind {
+  color: #ee4b2b;
+}
+
+.tour-live-meta {
+  min-height: 1.15em;
+  margin-top: 0.28rem;
+  color: rgb(var(--c-on-surface-variant));
+  font-size: 12px;
+  letter-spacing: 0.04em;
+}
+
+.tour-live-track {
+  display: block;
+  height: 2px;
+  margin-top: 0.55rem;
+  overflow: hidden;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--schematic-paper) 22%, transparent);
+}
+
+.tour-live-track span {
+  display: block;
+  height: 100%;
+  background: var(--schematic-paper);
+}
+
+.tour-live-trip.is-ground .tour-live-track span {
+  background: #ee4b2b;
+}
+
+.tour-live-trip.is-fading {
+  opacity: 0.45;
+}
+
+.schematic.schematic-tall .schematic-label {
+  font-size: 15px;
+}
+
+.schematic.schematic-tall .schematic-label-sm {
+  font-size: 13px;
+}
+
+.schematic.schematic-tall .schematic-caption {
+  font-size: 10px;
 }
 
 .system-card-surface:not(.system-card-surface--plain) {
@@ -522,6 +657,70 @@
 
 .schematic-flow-dot-tenant {
   offset-path: path('M382 144h88');
+}
+
+.schematic-flow-dot-encrypt {
+  fill: var(--schematic-dot);
+  color: var(--schematic-dot-glow);
+}
+
+.schematic-flow-dot-encrypt-in-shared {
+  offset-path: path('M164 144H200H212L228 96H248');
+}
+
+.schematic-flow-dot-encrypt-in-gateway {
+  offset-path: path('M164 144H200H212L228 192H248');
+}
+
+.schematic-flow-dot-encrypt-out-shared {
+  offset-path: path('M376 96H420L508 144');
+}
+
+.schematic-flow-dot-encrypt-out-gateway {
+  offset-path: path('M376 192H420L508 144');
+}
+
+.schematic-sheen-encrypt-route {
+  --sheen-distance: 200px;
+}
+
+.schematic-route-glow {
+  fill: none;
+  stroke: var(--schematic-lilac);
+  opacity: 0;
+  filter: drop-shadow(0 0 8px var(--schematic-lilac));
+  transition: opacity 0.45s ease;
+}
+
+.schematic-route-glow.is-active {
+  opacity: 0.5;
+}
+
+.schematic-lock-body {
+  fill: rgb(var(--c-surface-container-lowest));
+  stroke: none;
+}
+
+.schematic-lock-shackle {
+  transition: transform 0.4s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.schematic-lock.is-unlocked .schematic-lock-shackle {
+  transform: translateY(-14px);
+}
+
+.schematic-lock.is-hit {
+  animation: schematic-lock-hit 0.7s ease-in-out 2;
+}
+
+@keyframes schematic-lock-hit {
+  0%,
+  100% {
+    filter: drop-shadow(0 0 3px var(--schematic-violet));
+  }
+  50% {
+    filter: drop-shadow(0 0 14px var(--schematic-violet));
+  }
 }
 
 .contact-sheen {
@@ -721,6 +920,113 @@
 
 .is-open .schematic-route-pulse {
   visibility: visible;
+}
+
+.tour-road {
+  stroke: var(--schematic-lilac);
+  stroke-opacity: 0.46;
+}
+
+:root[data-theme='light'] .tour-road {
+  stroke-opacity: 0.62;
+}
+
+.tour-hub,
+.tour-hub-label {
+  fill: #ee4b2b;
+  stroke: none;
+}
+
+.tour-stop {
+  fill: var(--schematic-paper);
+  stroke: none;
+}
+
+.tour-air {
+  fill: none;
+  stroke: var(--schematic-paper);
+}
+
+.tour-pop {
+  opacity: 0;
+}
+
+.is-open .tour-pop {
+  animation: tour-pop-in 0.34s cubic-bezier(0.16, 0.84, 0.32, 1) var(--d, 0s) both;
+}
+
+@keyframes tour-pop-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.tour-trip {
+  opacity: 0;
+  fill: none;
+  stroke-linecap: round;
+}
+
+.tour-flight {
+  stroke: var(--schematic-paper);
+  stroke-width: 1.7;
+}
+
+.tour-ground {
+  stroke: #ee4b2b;
+  stroke-width: 2.5;
+}
+
+.is-open .tour-trip {
+  animation: tour-trip var(--t, 8s) linear var(--d, 0s) infinite;
+}
+
+@keyframes tour-trip {
+  0% {
+    opacity: 0;
+    stroke-dashoffset: var(--enter);
+  }
+  5% {
+    opacity: 1;
+  }
+  75% {
+    opacity: 1;
+    stroke-dashoffset: -1;
+  }
+  84% {
+    opacity: 0;
+    stroke-dashoffset: -1;
+  }
+  100% {
+    opacity: 0;
+    stroke-dashoffset: var(--enter);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .is-open .tour-pop {
+    animation: none;
+    opacity: 1;
+  }
+
+  .is-open .tour-road {
+    transition: none;
+    stroke-dashoffset: 0;
+  }
+
+  .is-open .tour-trip {
+    animation: none;
+    opacity: 0;
+  }
+
+  .tour-live,
+  .is-open .tour-live {
+    opacity: 1;
+    transition: none;
+  }
 }
 
 @keyframes system-card-bloom-drift {

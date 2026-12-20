@@ -1,5 +1,4 @@
 import { useState } from 'react'
-import { CodeSnippet } from './CodeSnippet'
 
 type Configuration = 'base' | 'mail'
 type MarkerKey = 'takeoff' | 'landing' | 'zeroFuel'
@@ -239,22 +238,6 @@ export function WeightBalanceExample() {
           <SeatingChart data={data} />
         </div>
       </div>
-
-      <CodeSnippet collapsible language="vb" code={`Dim p = balance.For(reg, configId)
-
-Dim zfw = p.DryOperating +
-    equipment + rows.Weight +
-    holds.Weight
-Dim tow = zfw + fuel + fluid - taxi
-Dim ldw = tow - burn
-
-Dim towCg = p.Moment(rows, holds,
-    fuel - taxi, fluid) / tow
-Dim emptyCg = p.Moment(
-    rows, holds, fuel - taxi) / ldw
-
-Return p.InBoth(towCg, tow) AndAlso
-    p.InBoth(emptyCg, ldw)`} />
     </div>
   )
 }
