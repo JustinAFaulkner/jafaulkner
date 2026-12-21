@@ -2,6 +2,7 @@
 User-agent: *
 Allow: /api/mcp.php
 Disallow: /api/
+Disallow: /portal
 
 Agentmap: https://jafaulkner.com/.well-known/ard.json
 Sitemap: https://jafaulkner.com/sitemap.xml

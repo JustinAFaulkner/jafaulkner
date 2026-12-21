@@ -31,7 +31,3 @@ The desktop side nav uses the same Material icons as the mobile bar. Do not numb
 ## Page entrance
 
 Every route uses `page-focus`: the page fades in, sharpens out of a soft blur, and rises slightly. The header and side nav stay still. Do not add a different entrance per page.
-
-## Snippets
-
-Code samples in the artifact cards stay marked `(illustrative)`.

@@ -13,7 +13,9 @@
 #   DEPLOY_PROD_API_PATH
 #
 # This site's build reads no VITE_ variables. The contact form posts to
-# /api/contact.php on the host that served the page. VITE_API_BASE stays unset.
+# /api/contact.php and the client portal posts to /api/portal.php on the host
+# that served the page. Portal keys live in contact-secrets.php.
+# VITE_API_BASE stays unset.
 # Do not commit api/contact-secrets.php.
 #
 # Paths are those secrets. This file does not name a document root.

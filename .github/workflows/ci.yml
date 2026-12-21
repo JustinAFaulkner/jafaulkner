@@ -65,12 +65,16 @@ jobs:
           set -euo pipefail
           sudo apt-get update
           sudo apt-get install -y php-cli php-mbstring
+          php -r 'exit(extension_loaded("sodium") ? 0 : 1);' || sudo apt-get install -y php-sodium
 
       - name: Check contact.php
         run: bash scripts/ci/test-contact.sh
 
       - name: Check mcp.php
         run: bash scripts/ci/test-mcp.sh
+
+      - name: Check portal.php
+        run: bash scripts/ci/test-portal.sh
 
   smoke:
     name: Route smoke

@@ -1,8 +1,13 @@
+import { CompanyLink } from '../components/CompanyLink'
 import { trackGlow } from '../lib/trackGlow'
 
 const employments = [
   {
     company: 'Takeflite Solutions / Portside',
+    sites: [
+      { name: 'Takeflite Solutions', href: 'https://portside.co/products/takeflite/' },
+      { name: 'Portside', href: 'https://portside.co/' },
+    ],
     context: 'Acquired by Portside, 2024',
     period: '2019 - Present',
     location: 'Remote',
@@ -36,6 +41,7 @@ const employments = [
   },
   {
     company: 'Northern Alaska Tour Company',
+    sites: [{ name: 'Northern Alaska Tour Company', href: 'https://www.northernalaska.com/' }],
     context: 'Guest services through project work',
     period: '2013 - 2025',
     location: 'Fairbanks, then remote',
@@ -94,7 +100,14 @@ export function ExperiencePage() {
                 </div>
                 <div className="lg:col-span-9 min-w-0 flex flex-col gap-space-sm">
                   <div>
-                    <h3 className="font-headline-md text-headline-md text-on-surface font-bold">{job.company}</h3>
+                    <h3 className="font-headline-md text-headline-md text-on-surface font-bold">
+                      {job.sites.map((site, index) => (
+                        <span key={site.href}>
+                          {index > 0 ? ' / ' : null}
+                          <CompanyLink href={site.href}>{site.name}</CompanyLink>
+                        </span>
+                      ))}
+                    </h3>
                     <span className={`font-headline-sm text-body-md ${job.focus} font-semibold`}>{job.context}</span>
                   </div>
                   <p className="font-body-md text-body-md text-on-surface-variant leading-relaxed">{job.summary}</p>

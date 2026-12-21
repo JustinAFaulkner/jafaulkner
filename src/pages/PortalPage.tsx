@@ -1,0 +1,332 @@
+import { useEffect, useLayoutEffect, useState } from 'react'
+import { PortalDashboard, PortalShell, type EmailQuota, type Invoice, type InvoiceDraft, type QuotaPeriod, type Role } from './portalView'
+
+const fieldClass =
+  'w-full bg-surface-container-lowest text-on-surface px-space-md py-3 rounded font-body-md text-body-md focus:outline-none focus:ring-2 focus:ring-primary focus:bg-surface transition-all placeholder:text-outline/60'
+const labelClass = 'font-label-tech text-label-tech text-on-surface-variant uppercase'
+
+const redeeming = new Map<string, Promise<{ ok: boolean; error?: string }>>()
+
+function readToken(): string {
+  const params = new URLSearchParams(window.location.hash.replace(/^#/, ''))
+  const token = params.get('t') ?? ''
+  return token.length > 0 && token.length <= 4096 ? token : ''
+}
+
+function wholeCount(value: unknown): number | null {
+  return typeof value === 'number' && Number.isInteger(value) && value >= 0 && value <= 100000000 ? value : null
+}
+
+function quotaPeriod(value: unknown): QuotaPeriod | null {
+  if (!value || typeof value !== 'object') return null
+  const period = value as Record<string, unknown>
+  const used = wholeCount(period.used)
+  const sent = wholeCount(period.sent)
+  const received = wholeCount(period.received)
+  if (used === null || sent === null || received === null) return null
+  const limit = period.limit === null ? null : wholeCount(period.limit)
+  if (period.limit !== null && limit === null) return null
+  const remaining = period.remaining === null ? null : wholeCount(period.remaining)
+  if (period.remaining !== null && remaining === null) return null
+  return {
+    used,
+    sent,
+    received,
+    limit,
+    remaining,
+    resets_at: typeof period.resets_at === 'string' ? period.resets_at : null,
+  }
+}
+
+async function readJson(response: Response): Promise<Record<string, unknown> | null> {
+  try {
+    const data = await response.json()
+    return data !== null && typeof data === 'object' ? data as Record<string, unknown> : null
+  } catch {
+    return null
+  }
+}
+
+function errorText(data: Record<string, unknown> | null, fallback: string): string {
+  return typeof data?.error === 'string' ? data.error : fallback
+}
+
+function redeemToken(token: string): Promise<{ ok: boolean; error?: string }> {
+  const existing = redeeming.get(token)
+  if (existing) return existing
+  const task = fetch('/api/portal.php?action=redeem', {
+    method: 'POST',
+    credentials: 'same-origin',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ token }),
+  }).then(async (response) => {
+    const data = await readJson(response)
+    if (!response.ok || data?.ok !== true) {
+      return { ok: false, error: errorText(data, 'This sign-in link is no longer valid.') }
+    }
+    return { ok: true }
+  }).catch(() => ({ ok: false, error: 'This sign-in link is no longer valid.' }))
+  redeeming.set(token, task)
+  return task
+}
+
+export function PortalPage() {
+  const [token] = useState(readToken)
+  const [phase, setPhase] = useState<'loading' | 'unavailable' | 'signed-out' | 'sent' | 'ready'>('loading')
+  const [role, setRole] = useState<Role | null>(null)
+  const [accountEmail, setAccountEmail] = useState('')
+  const [email, setEmail] = useState('')
+  const [companyUrl, setCompanyUrl] = useState('')
+  const [invoices, setInvoices] = useState<Invoice[]>([])
+  const [truncated, setTruncated] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const [notice, setNotice] = useState<string | null>(null)
+  const [sending, setSending] = useState(false)
+  const [creating, setCreating] = useState(false)
+  const [quota, setQuota] = useState<EmailQuota | null>(null)
+  const [quotaNote, setQuotaNote] = useState<string | null>(null)
+
+  useLayoutEffect(() => {
+    if (!token) return
+    const next = window.location.pathname + window.location.search
+    window.history.replaceState(window.history.state, '', next)
+  }, [token])
+
+  useEffect(() => {
+    const previous = document.title
+    document.title = 'Client portal — Justin Faulkner'
+    let meta = document.querySelector('meta[name="robots"]')
+    const created = !meta
+    if (!meta) {
+      meta = document.createElement('meta')
+      meta.setAttribute('name', 'robots')
+      document.head.appendChild(meta)
+    }
+    const content = meta.getAttribute('content')
+    meta.setAttribute('content', 'noindex')
+    return () => {
+      document.title = previous
+      if (created) meta?.remove()
+      else if (content === null) meta?.removeAttribute('content')
+      else meta?.setAttribute('content', content)
+    }
+  }, [])
+
+  useEffect(() => {
+    let cancelled = false
+
+    async function loadInvoices(): Promise<boolean> {
+      const response = await fetch('/api/portal.php?action=invoices', { credentials: 'same-origin' })
+      const data = await readJson(response)
+      if (cancelled) return false
+      if (response.status === 401) {
+        setPhase('signed-out')
+        return false
+      }
+      if (!response.ok || !data || !Array.isArray(data.invoices)) {
+        setError(errorText(data, 'Invoices are unavailable right now.'))
+        setPhase('ready')
+        return true
+      }
+      setInvoices(data.invoices as Invoice[])
+      setTruncated(data.truncated === true)
+      if (data.role === 'admin' || data.role === 'client') setRole(data.role)
+      setPhase('ready')
+      return true
+    }
+
+    async function loadQuota() {
+      const response = await fetch('/api/portal.php?action=usage', { credentials: 'same-origin' })
+      const data = await readJson(response)
+      if (cancelled) return
+      const daily = quotaPeriod(data?.daily)
+      const monthly = quotaPeriod(data?.monthly)
+      if (!response.ok || data?.ok !== true || !daily || !monthly) {
+        setQuota(null)
+        setQuotaNote('Email quota is unavailable right now.')
+        return
+      }
+      setQuota({ daily, monthly })
+      setQuotaNote(null)
+    }
+
+    async function openSession() {
+      try {
+        if (token) {
+          const redeemed = await redeemToken(token)
+          if (cancelled) return
+          if (!redeemed.ok) {
+            setError(redeemed.error ?? 'This sign-in link is no longer valid.')
+            setPhase('signed-out')
+            return
+          }
+        }
+        const response = await fetch('/api/portal.php?action=session', { credentials: 'same-origin' })
+        const data = await readJson(response)
+        if (cancelled) return
+        if (response.status === 503) {
+          setPhase('unavailable')
+          return
+        }
+        if (!response.ok || !data || data.authenticated !== true) {
+          setPhase('signed-out')
+          return
+        }
+        if (data.role === 'admin' || data.role === 'client') setRole(data.role)
+        if (typeof data.email === 'string') setAccountEmail(data.email)
+        const signedIn = await loadInvoices()
+        if (signedIn && data.role === 'admin') await loadQuota()
+      } catch {
+        if (!cancelled) setPhase('signed-out')
+      }
+    }
+
+    void openSession()
+    return () => {
+      cancelled = true
+    }
+  }, [token])
+
+  async function requestLink(event: React.FormEvent) {
+    event.preventDefault()
+    if (sending) return
+    setSending(true)
+    setError(null)
+    try {
+      const response = await fetch('/api/portal.php?action=request-link', {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email, company_url: companyUrl }),
+      })
+      const data = await readJson(response)
+      if (response.status === 503) {
+        setPhase('unavailable')
+        return
+      }
+      if (!response.ok || data?.ok !== true) {
+        setError(errorText(data, 'Could not send a sign-in link.'))
+        return
+      }
+      setPhase('sent')
+    } catch {
+      setError('Could not send a sign-in link.')
+    } finally {
+      setSending(false)
+    }
+  }
+
+  async function logout() {
+    await fetch('/api/portal.php?action=logout', {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json' },
+      body: '{}',
+    }).catch(() => undefined)
+    setRole(null)
+    setAccountEmail('')
+    setInvoices([])
+    setNotice(null)
+    setQuota(null)
+    setQuotaNote(null)
+    setPhase('signed-out')
+  }
+
+  async function createInvoice(draft: InvoiceDraft): Promise<boolean> {
+    if (creating) return false
+    setError(null)
+    setNotice(null)
+    setCreating(true)
+    try {
+      const response = await fetch('/api/portal.php?action=invoice', {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          name: draft.name,
+          email: draft.email,
+          memo: draft.memo,
+          days_until_due: draft.days_until_due,
+          idempotency_key: crypto.randomUUID(),
+          lines: draft.lines,
+        }),
+      })
+      const data = await readJson(response)
+      if (!response.ok || data?.ok !== true) {
+        setError(errorText(data, 'Stripe did not accept the invoice.'))
+        return false
+      }
+      const number = typeof data?.number === 'string' ? data.number : ''
+      setNotice(number ? `Invoice ${number} was sent.` : 'The invoice was sent.')
+      const list = await fetch('/api/portal.php?action=invoices', { credentials: 'same-origin' })
+      const listData = await readJson(list)
+      if (list.ok && listData && Array.isArray(listData.invoices)) {
+        setInvoices(listData.invoices as Invoice[])
+        setTruncated(listData.truncated === true)
+      }
+      return true
+    } catch {
+      setError('Stripe did not accept the invoice.')
+      return false
+    } finally {
+      setCreating(false)
+    }
+  }
+
+  const variant = phase === 'ready' && role === 'admin' ? 'Manage' : phase === 'ready' ? 'Invoices' : 'Sign in'
+
+  return (
+    <PortalShell variant={variant}>
+        {phase === 'loading' && (
+          <p className="font-label-tech text-label-tech text-outline">Loading...</p>
+        )}
+
+        {phase === 'unavailable' && (
+          <p className="font-body-md text-body-md text-on-surface-variant max-w-2xl">The client portal is not available right now.</p>
+        )}
+
+        {phase === 'signed-out' && (
+          <form className="relative max-w-xl flex flex-col gap-space-md bg-surface-container-low rounded-lg p-space-lg" onSubmit={requestLink}>
+            <div className="absolute -left-[10000px] h-px w-px overflow-hidden" aria-hidden="true">
+              <label htmlFor="portal-company-url">Company URL</label>
+              <input id="portal-company-url" type="text" tabIndex={-1} autoComplete="off" value={companyUrl} onChange={(event) => setCompanyUrl(event.target.value)} />
+            </div>
+            <div className="flex flex-col gap-1.5">
+              <label className={labelClass} htmlFor="portal-email">Email</label>
+              <input id="portal-email" required type="email" inputMode="email" autoComplete="email" maxLength={254} value={email} onChange={(event) => setEmail(event.target.value)} placeholder="you@company.com" className={fieldClass} />
+            </div>
+            <button type="submit" disabled={sending} className="w-full sm:w-auto px-8 py-3.5 rounded-full bg-surface-container-highest text-on-surface font-headline-sm text-body-md font-semibold hover:bg-primary hover:text-on-primary transition-all flex items-center justify-center gap-2 disabled:opacity-70">
+              <span>{sending ? 'Sending...' : 'Email me a sign-in link'}</span>
+              <span className="material-symbols-outlined text-[18px]">arrow_forward</span>
+            </button>
+            {error && <p className="font-body-sm text-body-sm text-on-surface-variant" role="alert">{error}</p>}
+          </form>
+        )}
+
+        {phase === 'sent' && (
+          <div className="max-w-xl bg-surface-container-low rounded-lg p-space-lg flex items-start gap-3">
+            <span className="material-symbols-outlined text-tertiary text-[24px]">mail</span>
+            <p className="font-body-md text-body-md text-on-surface-variant leading-relaxed">
+              If this address has a portal account, a sign-in link is on its way. It expires in 10 minutes and works once.
+            </p>
+          </div>
+        )}
+
+        {phase === 'ready' && (role === 'admin' || role === 'client') && (
+          <PortalDashboard
+            role={role}
+            accountEmail={accountEmail}
+            invoices={invoices}
+            truncated={truncated}
+            quota={quota}
+            quotaNote={quotaNote}
+            error={error}
+            notice={notice}
+            creating={creating}
+            onSignOut={() => void logout()}
+            onCreateInvoice={createInvoice}
+          />
+        )}
+    </PortalShell>
+  )
+}

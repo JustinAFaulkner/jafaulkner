@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
 import { useLenis } from 'lenis/react'
 import { Link } from 'react-router-dom'
-import { CodeSnippet } from '../components/CodeSnippet'
 import { EncryptionSchematic, PaymentGatewaySchematic } from '../components/SystemSchematics'
+import { AlaskaTourGraphic } from '../components/TourTravelSchematics'
 import { WeightBalanceExample } from '../components/WeightBalanceExample'
+import { CompanyLink } from '../components/CompanyLink'
 import { trackGlow } from '../lib/trackGlow'
 import { heroBlueprint } from '../heroBlueprint'
 
@@ -45,26 +46,7 @@ const projects: ProjectData[] = [
     summary: 'Architected and standardized unified payment integration flows across 12 global payment gateway providers, including eight built from scratch. Covers card-present, e-commerce, refunds, and more, handling thousands of weekly transactions.',
     detail: 'Each operation resolves the airline\'s selected gateway, records the transaction, and ignores a repeat callback once that transaction is already settled. The driver standard abstracts gateway-specific protocols behind one interface. Each integration handles card-not-present sales and partial or full refunds, with card-present flows and hosted pages or iframes on the gateways that support them. Per-gateway or TokenEx encryption keeps raw PAN data off the service for API payments.',
     colSpan: 'lg:col-span-5',
-    meta: (isOpen) => (
-      <div className="flex flex-col gap-space-md min-w-0">
-        <PaymentGatewaySchematic active={isOpen} />
-        <CodeSnippet collapsible language="csharp" code={`var gateway =
-    await drivers.Resolve(tenant);
-
-await ledger.Begin(
-    gateway.Name, sale);
-
-if (await ledger.IsSettled(id))
-    return await ledger.Get(id);
-
-var result = sale.Hosted
-    ? await gateway.HostedSale(sale)
-    : await gateway.Sale(sale);
-
-await ledger.Commit(result);
-return result;`} />
-      </div>
-    ),
+    meta: (isOpen) => <PaymentGatewaySchematic active={isOpen} />,
   },
   {
     id: 'encryption',
@@ -75,24 +57,7 @@ return result;`} />
     summary: 'Orchestrated an in-house JavaScript library for client-side encryption of sensitive payment data utilized across third-party travel partners and web booking portals to ensure PCI-conscious payment flows.',
     detail: 'Booking pages utilize a single unified script, rendered in Liquid, that dynamically serves a tenant-resolved encryption script. This script (TokenEx or gateway-specific encryption script) seals card details in the browser before the reservation is submitted. Integrators get an opaque token, so the card number stays off the server-to-server request entirely.',
     colSpan: 'lg:col-span-6',
-    meta: () => (
-      <div className="flex flex-col gap-space-md min-w-0">
-        <EncryptionSchematic />
-        <CodeSnippet collapsible language="liquid" code={`{% assign lib = airline.card_lib %}
-
-<script src="{{ lib }}"></script>
-<script>
-async function seal(fields) {
-  var blob =
-    await pageSeal(fields);
-  return {
-    who: "{{ airline.name }}",
-    value: blob
-  };
-}
-</script>`} />
-      </div>
-    ),
+    meta: (isOpen) => <EncryptionSchematic active={isOpen} />,
   },
   {
     id: 'alaska',
@@ -103,33 +68,7 @@ async function seal(fields) {
     summary: 'Pioneered specialized aviation and logistics workflows at Northern Alaska Tour Company. Grounded in hands-on flight ops experience before implementing Takeflite system features directly from operational insight.',
     detail: 'Twelve years with varying roles. The work moved from daily operations on the ramp in Fairbanks to reservations leadership, then to remote project work: system setup, internal tools, and whatever the operation needed next. That ground-level experience shaped every feature I later built into Takeflite - the logic, workflows, and tools all trace back to real operational knowledge.',
     colSpan: 'lg:col-span-6',
-    meta: () => (
-      <div>
-        <div className="flex flex-wrap items-center justify-between gap-x-space-sm gap-y-1 font-label-tech text-label-tech mb-3">
-          <span className="text-outline">OPERATIONAL DISPATCH SYNC</span>
-          <span className="text-tertiary">FLIGHT-LINE VERIFIED</span>
-        </div>
-        <div className="flex flex-col sm:flex-row sm:items-center gap-2 bg-surface-container-low p-space-sm rounded">
-          <div className="flex items-center gap-space-xs min-w-0">
-            <span className="material-symbols-outlined text-primary text-[18px]">flight_takeoff</span>
-            <span className="font-label-tech text-label-tech text-on-surface">FLIGHT OPS & MANIFEST</span>
-          </div>
-          <div className="sm:flex-1 flex items-center justify-center px-2">
-            <div className="w-full h-0.5 bg-gradient-to-r from-primary via-tertiary to-secondary relative">
-              <div className="absolute -top-1 left-1/2 -translate-x-1/2 w-2 h-2 rounded-full bg-secondary"></div>
-            </div>
-          </div>
-          <div className="flex items-center gap-space-xs min-w-0">
-            <span className="material-symbols-outlined text-secondary text-[18px]">terminal</span>
-            <span className="font-label-tech text-label-tech text-on-surface">TAKEFLITE CORE ENGINE</span>
-          </div>
-        </div>
-        <div className="flex flex-wrap justify-between gap-x-space-sm gap-y-1 items-center text-outline font-label-tech text-label-tech mt-2">
-          <span>ORIGIN: NORTHERN ALASKA TOURS</span>
-          <span>DISPATCH: TOUR SYSTEMS</span>
-        </div>
-      </div>
-    ),
+    meta: (isOpen) => <AlaskaTourGraphic active={isOpen} />,
   },
 ]
 
@@ -252,8 +191,8 @@ export function WorkPage() {
                   <span className="font-label-tech text-label-tech text-tertiary uppercase tracking-widest">Career &amp; Engineering Trajectory</span>
                 </div>
                 <p className="font-body-lg text-body-lg text-on-surface leading-relaxed">My career in technology took flight in Alaska's demanding aviation tourism sector. Managing ground flight operations and interfacing with frontline dispatch instilled an unwavering appreciation for high-stakes precision, zero-downtime reliability, and direct empathy for end users whose livelihoods hinge on dependable software.</p>
-                <p className="font-body-md text-body-md text-on-surface-variant leading-relaxed">I leveraged that domain depth into technical problem solving at Takeflite Solutions, advancing quickly from frontline technical support into core software engineering. There, I designed, patched, and modernized enterprise passenger service systems (PSS) trusted by more than 60 regional airlines and charter operators around the world, handling complex schedules, revenue accounting, and mission-critical processes.</p>
-                <p className="font-body-md text-body-md text-on-surface-variant leading-relaxed">I then supported Takeflite through its acquisition by Portside, continuing the enterprise .NET backends and the payment integrations already underway. Building resilient payment routing, nuanced transaction handling, and hardened API pipelines taught me that behind every successful platform is disciplined operational execution and rigorous attention to edge cases.</p>
+                <p className="font-body-md text-body-md text-on-surface-variant leading-relaxed">I leveraged that domain depth into technical problem solving at <CompanyLink href="https://portside.co/products/takeflite/">Takeflite Solutions</CompanyLink>, advancing quickly from frontline technical support into core software engineering. There, I designed, patched, and modernized enterprise passenger service systems (PSS) trusted by more than 60 regional airlines and charter operators around the world, handling complex schedules, revenue accounting, and mission-critical processes.</p>
+                <p className="font-body-md text-body-md text-on-surface-variant leading-relaxed">I then supported Takeflite through its acquisition by <CompanyLink href="https://portside.co/">Portside</CompanyLink>, continuing the enterprise .NET backends and the payment integrations already underway. Building resilient payment routing, nuanced transaction handling, and hardened API pipelines taught me that behind every successful platform is disciplined operational execution and rigorous attention to edge cases.</p>
               </div>
             </div>
           </div>
@@ -393,7 +332,7 @@ export function WorkPage() {
                       <div
                         data-artifact-panel
                         onClick={(event) => event.stopPropagation()}
-                        className={`artifact-panel system-card-surface w-full cursor-auto overflow-hidden rounded-lg bg-surface-container-lowest p-space-md ${project.id === 'payments' || project.id === 'encryption' || project.id === 'takeflite' ? '' : 'system-card-surface--plain'}`}
+                        className="artifact-panel system-card-surface w-full cursor-auto overflow-hidden rounded-lg bg-surface-container-lowest p-space-md"
                       >
                         <div className="relative z-10 flex flex-wrap items-center justify-between gap-x-space-sm gap-y-1 pb-space-sm mb-space-sm text-outline font-label-tech text-label-tech">
                           <div className="flex items-center gap-1.5 min-w-0">

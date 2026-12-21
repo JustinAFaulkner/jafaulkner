@@ -10,6 +10,10 @@ const ExperiencePage = lazy(() => import('./pages/ExperiencePage').then((m) => (
 const StackPage = lazy(() => import('./pages/StackPage').then((m) => ({ default: m.StackPage })))
 const ProjectsPage = lazy(() => import('./pages/ProjectsPage').then((m) => ({ default: m.ProjectsPage })))
 const ContactPage = lazy(() => import('./pages/ContactPage').then((m) => ({ default: m.ContactPage })))
+const PortalPage = lazy(() => import('./pages/PortalPage').then((m) => ({ default: m.PortalPage })))
+const PortalPreviewPage = import.meta.env.DEV
+  ? lazy(() => import('./pages/PortalPreviewPage').then((m) => ({ default: m.PortalPreviewPage })))
+  : null
 
 function PageFallback() {
   return <div className="w-full min-h-[60vh] flex items-center justify-center">
@@ -29,6 +33,13 @@ createRoot(document.getElementById('root')!).render(
             <Route path="/stack" element={<Suspense fallback={<PageFallback />}><StackPage /></Suspense>} />
             <Route path="/projects" element={<Suspense fallback={<PageFallback />}><ProjectsPage /></Suspense>} />
             <Route path="/contact" element={<Suspense fallback={<PageFallback />}><ContactPage /></Suspense>} />
+            <Route path="/portal" element={<Suspense fallback={<PageFallback />}><PortalPage /></Suspense>} />
+            {PortalPreviewPage && (
+              <>
+                <Route path="/portal-preview/admin" element={<Suspense fallback={<PageFallback />}><PortalPreviewPage role="admin" /></Suspense>} />
+                <Route path="/portal-preview/client" element={<Suspense fallback={<PageFallback />}><PortalPreviewPage role="client" /></Suspense>} />
+              </>
+            )}
           </Route>
         </Routes>
       </BrowserRouter>

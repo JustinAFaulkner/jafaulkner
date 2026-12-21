@@ -6,6 +6,7 @@ const routes: { path: string; heading: RegExp }[] = [
   { path: '/stack', heading: /^Stack & Tooling$/ },
   { path: '/projects', heading: /^Independent projects$/ },
   { path: '/contact', heading: /^Let's build something$/ },
+  { path: '/portal', heading: /^Client portal$/ },
 ]
 
 test.beforeEach(async ({ page }) => {
@@ -57,6 +58,21 @@ test('discovery files are not the app shell', async ({ request }) => {
   const cardJson = await card.json()
   expect(cardJson.remotes[0].type).toBe('streamable-http')
   expect(cardJson.remotes[0].url).toBe('https://jafaulkner.com/api/mcp.php')
+})
+
+test('client portal link is on desktop and the sign-in form renders', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 900 })
+  await page.goto('/')
+  await page.getByRole('link', { name: 'Client portal' }).click()
+  await expect(page.getByRole('heading', { level: 1, name: 'Client portal' })).toBeVisible()
+  await expect(page.getByRole('textbox', { name: 'Email' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Email me a sign-in link' })).toBeVisible()
+})
+
+test('client portal link is not in the mobile footer', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto('/')
+  await expect(page.getByRole('link', { name: 'Client portal' })).toBeHidden()
 })
 
 test('theme toggle switches to light', async ({ page }) => {
