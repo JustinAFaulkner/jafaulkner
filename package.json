@@ -4,8 +4,9 @@
   "version": "1.0.0",
   "type": "module",
   "scripts": {
-    "dev": "vite",
-    "build": "tsc -b && vite build",
+    "sync:biography": "node scripts/content/sync-biography.mjs",
+    "dev": "node scripts/content/sync-biography.mjs && vite",
+    "build": "node scripts/content/sync-biography.mjs && tsc -b && vite build",
     "preview": "vite preview",
     "test:e2e": "playwright test",
     "test:contact": "bash scripts/ci/test-contact.sh"

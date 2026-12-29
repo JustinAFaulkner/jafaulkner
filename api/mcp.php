@@ -26,7 +26,20 @@ function catalog(): array
             'title' => 'Profile',
             'description' => 'Public biography of Justin Faulkner. Takes no arguments.',
             'uri' => 'profile://justin/profile',
-            'text' => 'Justin Faulkner is a software engineer in Johnson City, Tennessee. He builds business-critical applications, backend services, and payment infrastructure. He is a core engineer on the Takeflite aviation platform, which supports more than 60 regional airlines and charter operators.',
+            // BEGIN GENERATED PROFILE
+            'text' => <<<'PROFILE'
+Software Engineer of 5+ years specializing in business-critical applications, backend services, complex systems integration, and payment infrastructure. Core engineer on the Takeflite aviation platform powering 60+ airlines worldwide.
+
+My career in technology took flight in Alaska's demanding aviation tourism sector. Managing ground flight operations and interfacing with frontline dispatch instilled an unwavering appreciation for high-stakes precision, zero-downtime reliability, and direct empathy for end users whose livelihoods hinge on dependable software.
+
+I leveraged that domain depth into technical problem solving at Takeflite Solutions, advancing quickly from frontline technical support into core software engineering. There, I designed, patched, and modernized enterprise passenger service systems (PSS) trusted by more than 60 regional airlines and charter operators around the world, handling complex schedules, revenue accounting, and mission-critical processes.
+
+I then supported Takeflite through its acquisition by Portside, continuing the enterprise .NET backends and the payment integrations already underway. Building resilient payment routing, nuanced transaction handling, and hardened API pipelines taught me that behind every successful platform is disciplined operational execution and rigorous attention to edge cases.
+
+Based in Johnson City, TN.
+PROFILE
+            ,
+            // END GENERATED PROFILE
         ],
         'get_experience' => [
             'title' => 'Experience',

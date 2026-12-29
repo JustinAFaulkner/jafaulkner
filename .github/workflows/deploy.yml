@@ -178,6 +178,7 @@ jobs:
           set +x
           unset VITE_API_BASE
           scripts/deploy/check-frontend-env.sh
+          node scripts/content/sync-biography.mjs
           npm run build
           scripts/deploy/check-frontend-build.sh dist
           bash scripts/ci/check-discovery.sh dist
