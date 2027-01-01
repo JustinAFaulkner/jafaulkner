@@ -21,8 +21,7 @@ function isActive(currentPath: string, itemPath: string): boolean {
 }
 
 function pageFocusKey(pathname: string): string {
-  if (pathname === '/portal' || pathname.startsWith('/portal/')) return '/portal'
-  if (pathname === '/portal-preview/admin' || pathname.startsWith('/portal-preview/admin/')) return '/portal-preview/admin'
+  if (pathname.startsWith('/portal')) return '/portal'
   return pathname
 }
 
