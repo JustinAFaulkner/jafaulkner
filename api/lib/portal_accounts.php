@@ -203,18 +203,36 @@ function portal_account_by_contact(array $config, string $email): ?array
     }
 }
 
-function portal_account_by_invoice_email(array $config, string $email): ?array
+function portal_account_using_email(array $config, string $email, ?int $exceptId = null): ?array
 {
     try {
+        if ($exceptId === null) {
+            return portal_account_fetch(
+                portal_db($config),
+                'SELECT id, company_name, contact_name, contact_email, invoice_email, stripe_customer_id, status FROM portal_accounts WHERE contact_email = ? OR invoice_email = ? LIMIT 1',
+                [$email, $email],
+            );
+        }
         return portal_account_fetch(
             portal_db($config),
-            'SELECT id, company_name, contact_name, contact_email, invoice_email, stripe_customer_id, status FROM portal_accounts WHERE invoice_email = ? LIMIT 1',
-            [$email],
+            'SELECT id, company_name, contact_name, contact_email, invoice_email, stripe_customer_id, status FROM portal_accounts WHERE (contact_email = ? OR invoice_email = ?) AND id <> ? LIMIT 1',
+            [$email, $email, $exceptId],
         );
     } catch (PDOException) {
         error_log('portal.php: account lookup failed');
         portal_json(503, ['error' => 'The client portal database is not available right now.']);
     }
+}
+
+function portal_account_emails_taken(array $config, string $contactEmail, string $invoiceEmail, ?int $exceptId = null): bool
+{
+    if (portal_account_using_email($config, $contactEmail, $exceptId) !== null) {
+        return true;
+    }
+    if ($invoiceEmail !== $contactEmail && portal_account_using_email($config, $invoiceEmail, $exceptId) !== null) {
+        return true;
+    }
+    return false;
 }
 
 function portal_account_by_customer(array $config, string $customerId): ?array
@@ -317,11 +335,8 @@ function portal_create_account(array $config): never
         portal_json(400, ['error' => $parsed['error']]);
     }
     $input = $parsed['value'];
-    if (portal_account_by_contact($config, $input['contact_email']) !== null) {
-        portal_json(409, ['error' => 'That sign-in email already has an account.']);
-    }
-    if (portal_account_by_invoice_email($config, $input['invoice_email']) !== null) {
-        portal_json(409, ['error' => 'That invoice email already has an account.']);
+    if (portal_account_emails_taken($config, $input['contact_email'], $input['invoice_email'])) {
+        portal_json(409, ['error' => 'That email is already used by another account.']);
     }
     $taken = portal_stripe_email_taken($config, $input['invoice_email'], null);
     if ($taken === null) {
@@ -384,13 +399,8 @@ function portal_update_account(array $config): never
     }
     $input = $parsed['value'];
 
-    $contactOwner = portal_account_by_contact($config, $input['contact_email']);
-    if ($contactOwner !== null && $contactOwner['id'] !== $id) {
-        portal_json(409, ['error' => 'That sign-in email already has an account.']);
-    }
-    $invoiceOwner = portal_account_by_invoice_email($config, $input['invoice_email']);
-    if ($invoiceOwner !== null && $invoiceOwner['id'] !== $id) {
-        portal_json(409, ['error' => 'That invoice email already has an account.']);
+    if (portal_account_emails_taken($config, $input['contact_email'], $input['invoice_email'], $id)) {
+        portal_json(409, ['error' => 'That email is already used by another account.']);
     }
     if ($input['invoice_email'] !== $current['invoice_email']) {
         $taken = portal_stripe_email_taken($config, $input['invoice_email'], $current['stripe_customer_id']);

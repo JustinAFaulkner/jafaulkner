@@ -479,6 +479,10 @@ function portal_config(string $apiDir): ?array
         error_log('portal.php: secrets file not found');
         return null;
     }
+    clearstatcache(true, $secretsFile);
+    if (function_exists('opcache_invalidate')) {
+        opcache_invalidate($secretsFile, true);
+    }
     $secrets = require $secretsFile;
     if (!is_array($secrets)) {
         error_log('portal.php: secrets file must return an array');

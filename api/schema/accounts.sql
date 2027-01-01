@@ -4,7 +4,9 @@
 --   mysql -h HOST -u USER -p DATABASE < api/schema/accounts.sql
 --
 -- contact_email is the only client sign-in address for the company.
--- invoice_email is the Stripe customer email. It may match contact_email.
+-- invoice_email is the Stripe customer email. It may match contact_email
+-- on the same account. Neither address may match another account's
+-- contact_email or invoice_email. The API enforces that cross-field rule.
 -- stripe_customer_id is created with the account and stays in sync on edit.
 
 CREATE TABLE IF NOT EXISTS portal_accounts (

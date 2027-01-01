@@ -79,7 +79,7 @@ The script reads `DISCORD_WEBHOOK_URL` from the path in `CONTACT_SECRETS_FILE`. 
 
 ### Client portal
 
-`/portal` emails a sign-in link, then lists Stripe invoices for that company. A client signs in with the active account's main contact email. The admin address can manage company accounts, create an invoice for an active account, and read Resend usage. Creating an account creates the Stripe customer. An invoice no longer creates a customer from a new email. A contract PDF is named with the Stripe customer id and is streamed to a signed-in session that can see that invoice. Card numbers stay on Stripe.
+`/portal` emails a sign-in link, then lists Stripe invoices for that company. A client signs in with the active account's main contact email. The admin address can manage company accounts, create an invoice for an active account, and read Resend usage. Creating an account creates the Stripe customer. An invoice no longer creates a customer from a new email. A contact email or invoice email cannot match another account's contact email or invoice email. The same account may use one address for both. A contract PDF is named with the Stripe customer id and is streamed to a signed-in session that can see that invoice. Card numbers stay on Stripe.
 
 If the account database is missing or unreachable, the portal returns 503 and does not fall back to files or Stripe-only accounts.
 

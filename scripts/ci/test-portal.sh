@@ -53,11 +53,16 @@ php "$root/scripts/ci/portal-unit.php"
 
 tmp="$(mktemp -d)"
 server_pid=""
+nodb_pid=""
 failures=0
 cleanup() {
   if [ -n "$server_pid" ]; then
     kill "$server_pid" >/dev/null 2>&1 || true
     wait "$server_pid" >/dev/null 2>&1 || true
+  fi
+  if [ -n "$nodb_pid" ]; then
+    kill "$nodb_pid" >/dev/null 2>&1 || true
+    wait "$nodb_pid" >/dev/null 2>&1 || true
   fi
   rm -rf "$tmp"
 }
@@ -421,8 +426,79 @@ else
   cat "$fixture" >&2 || true
 fi
 
+new_id="$(php -r '
+$body = json_decode(file_get_contents($argv[1]), true);
+$id = is_array($body) ? ($body["account"]["id"] ?? null) : null;
+if (!is_int($id) && !(is_string($id) && preg_match("/^[1-9][0-9]*$/", $id))) exit(1);
+echo $id;
+' "$tmp/body" || true)"
+
 call GET - 'action=accounts&status=all' "$tmp/admin.headers"
 expect 'admin can list every account' 200 'New Co'
+
+cat > "$tmp/account-overlap-contact.json" <<'EOF'
+{"company_name":"Overlap Contact Co","contact_name":"Overlap Contact","contact_email":"billing@newco.example","invoice_email":"overlap-contact@example.com"}
+EOF
+cat > "$tmp/account-overlap-invoice.json" <<'EOF'
+{"company_name":"Overlap Invoice Co","contact_name":"Overlap Invoice","contact_email":"overlap-invoice@example.com","invoice_email":"newcontact@example.com"}
+EOF
+: > "$fixture"
+call POST "$tmp/account-overlap-contact.json" 'action=account' "$tmp/admin.headers"
+expect 'create rejects a contact email that matches another invoice email' 409 'That email is already used by another account.'
+if grep -q 'POST https://api.stripe.com/v1/customers' "$fixture"; then
+  fail 'overlapping contact email does not create a Stripe customer'
+else
+  pass 'overlapping contact email does not create a Stripe customer'
+fi
+
+: > "$fixture"
+call POST "$tmp/account-overlap-invoice.json" 'action=account' "$tmp/admin.headers"
+expect 'create rejects an invoice email that matches another contact email' 409 'That email is already used by another account.'
+if grep -q 'POST https://api.stripe.com/v1/customers' "$fixture"; then
+  fail 'overlapping invoice email does not create a Stripe customer'
+else
+  pass 'overlapping invoice email does not create a Stripe customer'
+fi
+
+if [ -z "$new_id" ]; then
+  fail 'created account id is available for email checks'
+else
+  pass 'created account id is available for email checks'
+fi
+
+if [ -n "$new_id" ]; then
+  php -r '
+  $payload = [
+    "id" => (int) $argv[1],
+    "company_name" => "New Co",
+    "contact_name" => "New Contact",
+    "contact_email" => "billing@newco.example",
+    "invoice_email" => "billing@newco.example",
+  ];
+  file_put_contents($argv[2], json_encode($payload));
+  ' "$new_id" "$tmp/account-same-email.json"
+  call POST "$tmp/account-same-email.json" 'action=account-update' "$tmp/admin.headers"
+  expect 'edit allows one account to use the same address for both emails' 200 'billing@newco.example'
+
+  php -r '
+  $payload = [
+    "id" => (int) $argv[1],
+    "company_name" => "New Co",
+    "contact_name" => "New Contact",
+    "contact_email" => "client@example.com",
+    "invoice_email" => "billing@newco.example",
+  ];
+  file_put_contents($argv[2], json_encode($payload));
+  ' "$new_id" "$tmp/account-overlap-edit.json"
+  : > "$fixture"
+  call POST "$tmp/account-overlap-edit.json" 'action=account-update' "$tmp/admin.headers"
+  expect 'edit rejects an email that matches another account' 409 'That email is already used by another account.'
+  if grep -q 'POST https://api.stripe.com/v1/customers/' "$fixture"; then
+    fail 'overlapping edit does not update Stripe'
+  else
+    pass 'overlapping edit does not update Stripe'
+  fi
+fi
 
 : > "$fixture"
 call POST "$tmp/invoice-email.json" 'action=invoice' "$tmp/admin.headers"
@@ -500,6 +576,7 @@ else
   pass 'portal handler made no outbound request'
 fi
 
+export PORTAL_TEST_NODB_SECRETS="$tmp/secrets-nodb.php"
 php -r '
 $secrets = [
   "DISCORD_WEBHOOK_URL" => "https://discord.com/api/webhooks/ci/blocked",
@@ -513,10 +590,53 @@ $secrets = [
   "PORTAL_STATE_DIR" => getenv("PORTAL_TEST_STATE"),
   "PORTAL_CONTRACTS_DIR" => getenv("PORTAL_TEST_CONTRACTS"),
 ];
-file_put_contents(getenv("PORTAL_TEST_SECRETS"), "<?php\nreturn " . var_export($secrets, true) . ";\n");
+file_put_contents(getenv("PORTAL_TEST_NODB_SECRETS"), "<?php\nreturn " . var_export($secrets, true) . ";\n");
 '
+
+nodb_port=$((port + 1))
+while [ "$nodb_port" -lt 18380 ]; do
+  if ! (echo >/dev/tcp/127.0.0.1/"$nodb_port") >/dev/null 2>&1; then
+    break
+  fi
+  nodb_port=$((nodb_port + 1))
+done
+if [ "$nodb_port" -ge 18380 ]; then
+  echo "No free port for the missing-database server." >&2
+  exit 1
+fi
+
+nodb_base="http://127.0.0.1:$nodb_port"
+CONTACT_SECRETS_FILE="$tmp/secrets-nodb.php" php \
+  -d auto_prepend_file="$prepend" \
+  -d display_errors=0 \
+  -d log_errors=1 \
+  -d opcache.enable_cli=0 \
+  -S "127.0.0.1:$nodb_port" \
+  -t "$tmp/docroot" \
+  "$router" \
+  >"$tmp/nodb-server.log" 2>&1 &
+nodb_pid="$!"
+
+nodb_ready=0
+for _ in $(seq 1 100); do
+  php -d display_errors=0 "$client" GET - "$nodb_base/probe" "$tmp/body" >/dev/null 2>>"$tmp/client.err" || true
+  if [ -f "$tmp/body" ] && grep -q -F 'blocked' "$tmp/body"; then
+    nodb_ready=1
+    break
+  fi
+  sleep 0.1
+done
+if [ "$nodb_ready" -ne 1 ]; then
+  echo "The missing-database test server did not start." >&2
+  cat "$tmp/nodb-server.log" >&2 || true
+  exit 1
+fi
+
+saved_base="$base"
+base="$nodb_base"
 call GET - 'action=session'
 expect 'missing database fails closed' 503 'database is not configured'
+base="$saved_base"
 
 if [ "$failures" -ne 0 ]; then
   echo "$failures portal check(s) failed." >&2
