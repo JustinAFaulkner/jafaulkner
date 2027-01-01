@@ -53,7 +53,7 @@ type DraftLine = {
 }
 
 const fieldClass =
-  'w-full bg-surface-container-lowest text-on-surface px-space-md py-3 rounded font-body-md text-body-md focus:outline-none focus:ring-2 focus:ring-primary focus:bg-surface transition-all placeholder:text-outline/60'
+  'w-full bg-surface-container-lowest text-on-surface px-space-md py-3 rounded font-body-md text-body-md focus:outline-hidden focus:ring-2 focus:ring-primary focus:bg-surface transition-all placeholder:text-outline/60'
 const labelClass = 'font-label-tech text-label-tech text-on-surface-variant uppercase'
 
 function emptyLine(): DraftLine {

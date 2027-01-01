@@ -1,3 +1,146 @@
+@import "tailwindcss";
+
+/* Keep v3 hover behavior: apply hover styles on tap as well as pointer hover. */
+@custom-variant hover (&:hover);
+
+@theme {
+  --radius: 1rem;
+  --radius-DEFAULT: 1rem;
+  --radius-lg: 2rem;
+  --radius-xl: 3rem;
+  --radius-full: 9999px;
+
+  --spacing-space-lg: 1.75rem;
+  --spacing-space-sm: 0.5rem;
+  --spacing-margin: 3rem;
+  --spacing-gutter-mobile: 1rem;
+  --spacing-space-xl: 3rem;
+  --spacing-margin-mobile: 1.25rem;
+  --spacing-gutter: 1.5rem;
+  --spacing-space-md: 1rem;
+  --spacing-space-xs: 0.25rem;
+
+  --font-headline-md: "Plus Jakarta Sans", sans-serif;
+  --font-body-sm: Inter, sans-serif;
+  --font-label-tech: "JetBrains Mono", monospace;
+  --font-display-hero: "Plus Jakarta Sans", sans-serif;
+  --font-body-lg: Inter, sans-serif;
+  --font-headline-sm: "Plus Jakarta Sans", sans-serif;
+  --font-headline-lg: "Plus Jakarta Sans", sans-serif;
+  --font-body-md: Inter, sans-serif;
+  --font-code-inline: "JetBrains Mono", monospace;
+  --font-headline-lg-mobile: "Plus Jakarta Sans", sans-serif;
+  --font-display-hero-mobile: "Plus Jakarta Sans", sans-serif;
+
+  --text-headline-md: 28px;
+  --text-headline-md--line-height: 36px;
+  --text-headline-md--letter-spacing: -0.02em;
+  --text-headline-md--font-weight: 600;
+  --text-body-sm: 13px;
+  --text-body-sm--line-height: 20px;
+  --text-body-sm--letter-spacing: 0em;
+  --text-body-sm--font-weight: 400;
+  --text-label-tech: 12px;
+  --text-label-tech--line-height: 16px;
+  --text-label-tech--letter-spacing: 0.04em;
+  --text-label-tech--font-weight: 500;
+  --text-display-hero: 64px;
+  --text-display-hero--line-height: 72px;
+  --text-display-hero--letter-spacing: -0.03em;
+  --text-display-hero--font-weight: 800;
+  --text-body-lg: 18px;
+  --text-body-lg--line-height: 30px;
+  --text-body-lg--letter-spacing: -0.01em;
+  --text-body-lg--font-weight: 400;
+  --text-headline-sm: 20px;
+  --text-headline-sm--line-height: 28px;
+  --text-headline-sm--letter-spacing: -0.015em;
+  --text-headline-sm--font-weight: 600;
+  --text-headline-lg: 40px;
+  --text-headline-lg--line-height: 48px;
+  --text-headline-lg--letter-spacing: -0.025em;
+  --text-headline-lg--font-weight: 700;
+  --text-body-md: 15px;
+  --text-body-md--line-height: 24px;
+  --text-body-md--letter-spacing: -0.005em;
+  --text-body-md--font-weight: 400;
+  --text-code-inline: 13px;
+  --text-code-inline--line-height: 18px;
+  --text-code-inline--letter-spacing: -0.01em;
+  --text-code-inline--font-weight: 400;
+  --text-headline-lg-mobile: 28px;
+  --text-headline-lg-mobile--line-height: 34px;
+  --text-headline-lg-mobile--letter-spacing: -0.02em;
+  --text-headline-lg-mobile--font-weight: 700;
+  --text-display-hero-mobile: 38px;
+  --text-display-hero-mobile--line-height: 44px;
+  --text-display-hero-mobile--letter-spacing: -0.025em;
+  --text-display-hero-mobile--font-weight: 800;
+
+  --shadow-inner: inset 0 2px 4px 0 rgb(0 0 0 / 0.05);
+
+  --animate-fade-in: fadeIn 0.3s ease-in-out;
+
+  @keyframes fadeIn {
+    0% {
+      opacity: 0;
+      transform: translateY(4px);
+    }
+    100% {
+      opacity: 1;
+      transform: translateY(0);
+    }
+  }
+}
+
+/* Inline so utilities read the live --c-* channels the theme toggle swaps. */
+@theme inline {
+  --color-tertiary-fixed-dim: rgb(var(--c-tertiary-fixed-dim));
+  --color-on-primary-fixed-variant: rgb(var(--c-on-primary-fixed-variant));
+  --color-on-tertiary-fixed-variant: rgb(var(--c-on-tertiary-fixed-variant));
+  --color-tertiary-fixed: rgb(var(--c-tertiary-fixed));
+  --color-outline-variant: rgb(var(--c-outline-variant));
+  --color-error-container: rgb(var(--c-error-container));
+  --color-surface-container-high: rgb(var(--c-surface-container-high));
+  --color-on-error: rgb(var(--c-on-error));
+  --color-on-error-container: rgb(var(--c-on-error-container));
+  --color-primary-fixed-dim: rgb(var(--c-primary-fixed-dim));
+  --color-outline: rgb(var(--c-outline));
+  --color-primary-fixed: rgb(var(--c-primary-fixed));
+  --color-on-surface-variant: rgb(var(--c-on-surface-variant));
+  --color-on-secondary: rgb(var(--c-on-secondary));
+  --color-surface-container-lowest: rgb(var(--c-surface-container-lowest));
+  --color-on-tertiary-fixed: rgb(var(--c-on-tertiary-fixed));
+  --color-error: rgb(var(--c-error));
+  --color-on-primary-fixed: rgb(var(--c-on-primary-fixed));
+  --color-secondary: rgb(var(--c-secondary));
+  --color-surface-bright: rgb(var(--c-surface-bright));
+  --color-primary: rgb(var(--c-primary));
+  --color-secondary-fixed: rgb(var(--c-secondary-fixed));
+  --color-on-primary-container: rgb(var(--c-on-primary-container));
+  --color-secondary-fixed-dim: rgb(var(--c-secondary-fixed-dim));
+  --color-background: rgb(var(--c-background));
+  --color-on-secondary-fixed-variant: rgb(var(--c-on-secondary-fixed-variant));
+  --color-inverse-primary: rgb(var(--c-inverse-primary));
+  --color-on-secondary-fixed: rgb(var(--c-on-secondary-fixed));
+  --color-surface-variant: rgb(var(--c-surface-variant));
+  --color-inverse-on-surface: rgb(var(--c-inverse-on-surface));
+  --color-on-secondary-container: rgb(var(--c-on-secondary-container));
+  --color-on-primary: rgb(var(--c-on-primary));
+  --color-primary-container: rgb(var(--c-primary-container));
+  --color-surface-container-highest: rgb(var(--c-surface-container-highest));
+  --color-surface: rgb(var(--c-surface));
+  --color-tertiary: rgb(var(--c-tertiary));
+  --color-tertiary-container: rgb(var(--c-tertiary-container));
+  --color-surface-tint: rgb(var(--c-surface-tint));
+  --color-on-background: rgb(var(--c-on-background));
+  --color-on-surface: rgb(var(--c-on-surface));
+  --color-secondary-container: rgb(var(--c-secondary-container));
+  --color-surface-dim: rgb(var(--c-surface-dim));
+  --color-surface-container-low: rgb(var(--c-surface-container-low));
+  --color-surface-container: rgb(var(--c-surface-container));
+}
+
 /* Latin subsets of Inter, JetBrains Mono, and Plus Jakarta Sans (SIL Open Font License)
    and the Material Symbols Outlined icons this site uses (Apache-2.0).
    Icon names in the subset, in order: account_tree, arrow_downward, arrow_forward,
@@ -41,9 +184,6 @@
   src: url('/fonts/material-symbols-outlined.woff2') format('woff2');
 }
 
-@tailwind base;
-@tailwind components;
-
 .material-symbols-outlined {
   font-family: 'Material Symbols Outlined';
   font-weight: normal;
@@ -61,8 +201,6 @@
   font-feature-settings: 'liga';
   font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 24;
 }
-
-@tailwind utilities;
 
 :root {
   color-scheme: dark;
@@ -260,6 +398,10 @@
   }
   main > :last-child {
     margin-bottom: 0 !important;
+  }
+  button:not(:disabled),
+  [role="button"]:not(:disabled) {
+    cursor: pointer;
   }
 }
 
