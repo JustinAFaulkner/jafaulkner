@@ -403,6 +403,18 @@ else
   cat "$tmp/body" >&2 || true
 fi
 
+call GET - 'action=account&id=1' "$tmp/client.headers"
+expect 'client cannot read an account page' 403 'Forbidden'
+
+call GET - 'action=account&id=1' "$tmp/admin.headers"
+expect 'admin can open an account page' 200 'Client Co'
+if grep -q 'INV-0001' "$tmp/body" && grep -q 'Homepage refresh' "$tmp/body" && ! grep -q 'cus_client' "$tmp/body"; then
+  pass 'account page lists that company invoices and hides the Stripe customer id'
+else
+  fail 'account page lists that company invoices and hides the Stripe customer id'
+  cat "$tmp/body" >&2 || true
+fi
+
 call GET - 'action=accounts' "$tmp/admin.headers"
 expect 'admin account list defaults to active' 200 'Client Co'
 if grep -q '"status":"active"' "$tmp/body" && ! grep -q 'cus_client' "$tmp/body"; then
@@ -532,6 +544,9 @@ fi
 
 call GET - 'action=accounts&status=inactive' "$tmp/admin.headers"
 expect 'inactive filter shows the inactivated account' 200 'Client Co'
+
+call GET - 'action=account&id=1' "$tmp/admin.headers"
+expect 'admin can still open an inactive account page' 200 '"status":"inactive"'
 
 : > "$fixture"
 call POST "$tmp/client.json" 'action=request-link'

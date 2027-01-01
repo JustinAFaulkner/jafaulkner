@@ -1,5 +1,22 @@
 import { useEffect, useLayoutEffect, useState } from 'react'
-import { PortalDashboard, PortalShell, type Account, type AccountDraft, type AccountStatus, type EmailQuota, type Invoice, type InvoiceDraft, type QuotaPeriod, type Role } from './portalView'
+import { useLocation, useNavigate } from 'react-router-dom'
+import {
+  AdminHome,
+  ClientDashboard,
+  CompanyPage,
+  NewCustomerForm,
+  NewInvoiceForm,
+  PortalShell,
+  adminViewFromPath,
+  type Account,
+  type AccountDraft,
+  type AccountStatus,
+  type EmailQuota,
+  type Invoice,
+  type InvoiceDraft,
+  type QuotaPeriod,
+  type Role,
+} from './portalView'
 
 const fieldClass =
   'w-full bg-surface-container-lowest text-on-surface px-space-md py-3 rounded font-body-md text-body-md focus:outline-hidden focus:ring-2 focus:ring-primary focus:bg-surface transition-all placeholder:text-outline/60'
@@ -71,6 +88,8 @@ function redeemToken(token: string): Promise<{ ok: boolean; error?: string }> {
 }
 
 export function PortalPage() {
+  const location = useLocation()
+  const navigate = useNavigate()
   const [token] = useState(readToken)
   const [phase, setPhase] = useState<'loading' | 'unavailable' | 'signed-out' | 'sent' | 'ready'>('loading')
   const [role, setRole] = useState<Role | null>(null)
@@ -80,6 +99,10 @@ export function PortalPage() {
   const [invoices, setInvoices] = useState<Invoice[]>([])
   const [truncated, setTruncated] = useState(false)
   const [accounts, setAccounts] = useState<Account[]>([])
+  const [company, setCompany] = useState<Account | null>(null)
+  const [companyInvoices, setCompanyInvoices] = useState<Invoice[]>([])
+  const [companyError, setCompanyError] = useState<string | null>(null)
+  const [companyLoading, setCompanyLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
   const [sending, setSending] = useState(false)
@@ -87,6 +110,13 @@ export function PortalPage() {
   const [savingAccount, setSavingAccount] = useState(false)
   const [quota, setQuota] = useState<EmailQuota | null>(null)
   const [quotaNote, setQuotaNote] = useState<string | null>(null)
+
+  const adminView = adminViewFromPath(location.pathname, '/portal', location.search)
+  const companyId = adminView.kind === 'company' ? adminView.id : null
+
+  useEffect(() => {
+    setNotice(null)
+  }, [location.pathname, location.search])
 
   useLayoutEffect(() => {
     if (!token) return
@@ -203,6 +233,44 @@ export function PortalPage() {
     }
   }, [token])
 
+  useEffect(() => {
+    if (phase !== 'ready' || role !== 'admin' || companyId === null) {
+      setCompany(null)
+      setCompanyInvoices([])
+      setCompanyError(null)
+      setCompanyLoading(false)
+      return
+    }
+    let cancelled = false
+    setCompanyLoading(true)
+    async function loadCompany() {
+      const response = await fetch(`/api/portal.php?action=account&id=${companyId}`, { credentials: 'same-origin' })
+      const data = await readJson(response)
+      if (cancelled) return
+      if (!response.ok || !data || data.ok !== true || !data.account || typeof data.account !== 'object') {
+        setCompany(null)
+        setCompanyInvoices([])
+        setCompanyError(errorText(data, 'That company is not available.'))
+        setCompanyLoading(false)
+        return
+      }
+      setCompany(data.account as Account)
+      setCompanyInvoices(Array.isArray(data.invoices) ? data.invoices as Invoice[] : [])
+      setCompanyError(null)
+      setCompanyLoading(false)
+    }
+    void loadCompany().catch(() => {
+      if (!cancelled) {
+        setCompany(null)
+        setCompanyError('That company is not available.')
+        setCompanyLoading(false)
+      }
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [phase, role, companyId])
+
   async function requestLink(event: React.FormEvent) {
     event.preventDefault()
     if (sending) return
@@ -243,10 +311,31 @@ export function PortalPage() {
     setAccountEmail('')
     setInvoices([])
     setAccounts([])
+    setCompany(null)
+    setCompanyInvoices([])
     setNotice(null)
     setQuota(null)
     setQuotaNote(null)
     setPhase('signed-out')
+    if (location.pathname !== '/portal') navigate('/portal')
+  }
+
+  async function refreshAdminLists() {
+    const accountsResponse = await fetch('/api/portal.php?action=accounts&status=all', { credentials: 'same-origin' })
+    const accountsData = await readJson(accountsResponse)
+    if (accountsResponse.ok && accountsData && Array.isArray(accountsData.accounts)) {
+      setAccounts(accountsData.accounts as Account[])
+    }
+  }
+
+  async function refreshCompany(id: number) {
+    const response = await fetch(`/api/portal.php?action=account&id=${id}`, { credentials: 'same-origin' })
+    const data = await readJson(response)
+    if (response.ok && data && data.ok === true && data.account && typeof data.account === 'object') {
+      setCompany(data.account as Account)
+      setCompanyInvoices(Array.isArray(data.invoices) ? data.invoices as Invoice[] : [])
+      setCompanyError(null)
+    }
   }
 
   async function createInvoice(draft: InvoiceDraft): Promise<boolean> {
@@ -274,12 +363,6 @@ export function PortalPage() {
       }
       const number = typeof data?.number === 'string' ? data.number : ''
       setNotice(number ? `Invoice ${number} was sent.` : 'The invoice was sent.')
-      const list = await fetch('/api/portal.php?action=invoices', { credentials: 'same-origin' })
-      const listData = await readJson(list)
-      if (list.ok && listData && Array.isArray(listData.invoices)) {
-        setInvoices(listData.invoices as Invoice[])
-        setTruncated(listData.truncated === true)
-      }
       return true
     } catch {
       setError('Stripe did not accept the invoice.')
@@ -289,22 +372,8 @@ export function PortalPage() {
     }
   }
 
-  async function refreshAdminLists() {
-    const list = await fetch('/api/portal.php?action=invoices', { credentials: 'same-origin' })
-    const listData = await readJson(list)
-    if (list.ok && listData && Array.isArray(listData.invoices)) {
-      setInvoices(listData.invoices as Invoice[])
-      setTruncated(listData.truncated === true)
-    }
-    const accountsResponse = await fetch('/api/portal.php?action=accounts&status=all', { credentials: 'same-origin' })
-    const accountsData = await readJson(accountsResponse)
-    if (accountsResponse.ok && accountsData && Array.isArray(accountsData.accounts)) {
-      setAccounts(accountsData.accounts as Account[])
-    }
-  }
-
-  async function createAccount(draft: AccountDraft): Promise<boolean> {
-    if (savingAccount) return false
+  async function createAccount(draft: AccountDraft): Promise<Account | null> {
+    if (savingAccount) return null
     setError(null)
     setNotice(null)
     setSavingAccount(true)
@@ -316,16 +385,18 @@ export function PortalPage() {
         body: JSON.stringify(draft),
       })
       const data = await readJson(response)
-      if (!response.ok || data?.ok !== true) {
+      if (!response.ok || data?.ok !== true || !data.account || typeof data.account !== 'object') {
         setError(errorText(data, 'The account was not saved.'))
-        return false
+        return null
       }
+      const created = data.account as Account
       setNotice('The account was created.')
       await refreshAdminLists()
-      return true
+      navigate(`/portal/accounts/${created.id}`)
+      return created
     } catch {
       setError('The account was not saved.')
-      return false
+      return null
     } finally {
       setSavingAccount(false)
     }
@@ -350,6 +421,7 @@ export function PortalPage() {
       }
       setNotice('The account was updated.')
       await refreshAdminLists()
+      await refreshCompany(id)
       return true
     } catch {
       setError('The account was not saved.')
@@ -378,6 +450,7 @@ export function PortalPage() {
       }
       setNotice(status === 'inactive' ? 'The account was inactivated.' : 'The account was reactivated.')
       await refreshAdminLists()
+      await refreshCompany(id)
       return true
     } catch {
       setError('The account status was not saved.')
@@ -387,10 +460,11 @@ export function PortalPage() {
     }
   }
 
-  const variant = phase === 'ready' && role === 'admin' ? 'Manage' : phase === 'ready' ? 'Invoices' : 'Sign in'
+  const signedIn = phase === 'ready' && (role === 'admin' || role === 'client')
+  const variant = signedIn && role === 'admin' ? 'Manage' : signedIn ? 'Invoices' : 'Sign in'
 
   return (
-    <PortalShell variant={variant}>
+    <PortalShell variant={variant} dense={signedIn}>
         {phase === 'loading' && (
           <p className="font-label-tech text-label-tech text-outline">Loading...</p>
         )}
@@ -426,24 +500,62 @@ export function PortalPage() {
           </div>
         )}
 
-        {phase === 'ready' && (role === 'admin' || role === 'client') && (
-          <PortalDashboard
-            role={role}
+        {signedIn && role === 'client' && (
+          <ClientDashboard
             accountEmail={accountEmail}
             invoices={invoices}
             truncated={truncated}
+            error={error}
+            onSignOut={() => void logout()}
+          />
+        )}
+
+        {signedIn && role === 'admin' && adminView.kind === 'home' && (
+          <AdminHome
+            accountEmail={accountEmail}
             accounts={accounts}
             quota={quota}
             quotaNote={quotaNote}
             error={error}
             notice={notice}
-            creating={creating}
-            savingAccount={savingAccount}
+            basePath="/portal"
             onSignOut={() => void logout()}
-            onCreateInvoice={createInvoice}
-            onCreateAccount={createAccount}
+          />
+        )}
+
+        {signedIn && role === 'admin' && adminView.kind === 'company' && (
+          <CompanyPage
+            account={company}
+            invoices={companyInvoices}
+            invoicesError={companyError}
+            loading={companyLoading}
+            savingAccount={savingAccount}
+            error={error}
+            notice={notice}
+            basePath="/portal"
             onUpdateAccount={updateAccount}
             onSetAccountStatus={setAccountStatus}
+          />
+        )}
+
+        {signedIn && role === 'admin' && adminView.kind === 'new-customer' && (
+          <NewCustomerForm
+            savingAccount={savingAccount}
+            error={error}
+            basePath="/portal"
+            onCreateAccount={createAccount}
+          />
+        )}
+
+        {signedIn && role === 'admin' && adminView.kind === 'new-invoice' && (
+          <NewInvoiceForm
+            accounts={accounts}
+            creating={creating}
+            error={error}
+            notice={notice}
+            initialAccountId={adminView.accountId}
+            basePath="/portal"
+            onCreateInvoice={createInvoice}
           />
         )}
     </PortalShell>

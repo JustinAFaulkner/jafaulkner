@@ -94,6 +94,9 @@ function portal_main(string $apiDir): never
             }
             portal_list_accounts($config);
         case 'account':
+            if ($method === 'GET') {
+                portal_get_account($config);
+            }
             if ($method !== 'POST') {
                 portal_json(405, ['error' => 'Method not allowed']);
             }
@@ -242,6 +245,46 @@ function portal_list_invoices(array $config, array $actor): never
         $body['truncated'] = true;
     }
     portal_json(200, $body);
+}
+
+function portal_get_account(array $config): never
+{
+    portal_require_admin($config);
+    $id = portal_account_id($_GET['id'] ?? null);
+    if ($id === null) {
+        portal_json(400, ['error' => 'Choose an account.']);
+    }
+    $account = portal_account_by_id($config, $id);
+    if ($account === null) {
+        portal_json(404, ['error' => 'Not found']);
+    }
+    $data = portal_stripe(
+        $config,
+        'GET',
+        '/v1/invoices?customer=' . rawurlencode($account['stripe_customer_id']) . '&limit=5&expand[]=data.lines',
+    );
+    if ($data === null) {
+        portal_json(502, ['error' => 'Invoices are unavailable right now.']);
+    }
+    $views = [];
+    foreach ($data['data'] ?? [] as $invoice) {
+        if (!is_array($invoice)) {
+            continue;
+        }
+        $view = portal_invoice_view($invoice, $config['contracts'], $account['stripe_customer_id'], $account['company_name']);
+        if ($view !== null) {
+            $views[] = $view;
+        }
+        if (count($views) >= 5) {
+            break;
+        }
+    }
+    usort($views, static fn(array $a, array $b): int => $b['created'] <=> $a['created']);
+    portal_json(200, [
+        'ok' => true,
+        'account' => portal_account_view($account),
+        'invoices' => $views,
+    ]);
 }
 
 function portal_contract(array $config, array $actor): never

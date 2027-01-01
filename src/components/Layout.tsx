@@ -20,6 +20,12 @@ function isActive(currentPath: string, itemPath: string): boolean {
   return currentPath === itemPath
 }
 
+function pageFocusKey(pathname: string): string {
+  if (pathname === '/portal' || pathname.startsWith('/portal/')) return '/portal'
+  if (pathname === '/portal-preview/admin' || pathname.startsWith('/portal-preview/admin/')) return '/portal-preview/admin'
+  return pathname
+}
+
 function SocialLinks({ large = false }: { large?: boolean }) {
   const box = large ? 'h-[var(--nav-social)] w-[var(--nav-social)]' : 'h-9 w-9'
   const icon = large ? 'h-[var(--nav-icon)] w-[var(--nav-icon)]' : 'h-[18px] w-[18px]'
@@ -110,7 +116,7 @@ export function Layout() {
       </header>
 
       <div className="md:pl-[var(--nav-width)]">
-        <div key={location.pathname} className="page-focus">
+        <div key={pageFocusKey(location.pathname)} className="page-focus">
         <main className="w-full min-w-0 pt-16 md:pt-20 bg-background min-h-[calc(100vh-140px)]">
           <Outlet />
         </main>

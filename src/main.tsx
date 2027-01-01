@@ -33,10 +33,10 @@ createRoot(document.getElementById('root')!).render(
             <Route path="/stack" element={<Suspense fallback={<PageFallback />}><StackPage /></Suspense>} />
             <Route path="/projects" element={<Suspense fallback={<PageFallback />}><ProjectsPage /></Suspense>} />
             <Route path="/contact" element={<Suspense fallback={<PageFallback />}><ContactPage /></Suspense>} />
-            <Route path="/portal" element={<Suspense fallback={<PageFallback />}><PortalPage /></Suspense>} />
+            <Route path="/portal/*" element={<Suspense fallback={<PageFallback />}><PortalPage /></Suspense>} />
             {PortalPreviewPage && (
               <>
-                <Route path="/portal-preview/admin" element={<Suspense fallback={<PageFallback />}><PortalPreviewPage role="admin" /></Suspense>} />
+                <Route path="/portal-preview/admin/*" element={<Suspense fallback={<PageFallback />}><PortalPreviewPage role="admin" /></Suspense>} />
                 <Route path="/portal-preview/client" element={<Suspense fallback={<PageFallback />}><PortalPreviewPage role="client" /></Suspense>} />
               </>
             )}
