@@ -98,7 +98,7 @@ function NoteField() {
               {notes.map((note) => (
                 <span key={note.delay} className="absolute left-1/2 top-0 -translate-x-1/2">
                   <span
-                    className={`lane-note block w-5 rounded-sm ${note.height} ${note.tone}`}
+                    className={`lane-note block w-5 rounded-xs ${note.height} ${note.tone}`}
                     style={{ animationDelay: note.delay }}
                   />
                 </span>
@@ -110,7 +110,7 @@ function NoteField() {
           {lanes.map((notes, lane) => (
             <div key={lane} className="flex flex-col items-center justify-end gap-2 border-r border-outline-variant/20 pb-1 last:border-r-0">
               {notes.map((note) => (
-                <span key={note.delay} className={`block w-5 rounded-sm ${note.height} ${note.tone}`} />
+                <span key={note.delay} className={`block w-5 rounded-xs ${note.height} ${note.tone}`} />
               ))}
             </div>
           ))}

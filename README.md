@@ -54,7 +54,7 @@ The public biography lives in [`content/biography.json`](content/biography.json)
 
 ### Frontend
 
-- [Vite](https://vite.dev/) 8, [React](https://react.dev/) 19, TypeScript, [Tailwind CSS](https://tailwindcss.com/) 3, and [React Router](https://reactrouter.com/) 7
+- [Vite](https://vite.dev/) 8, [React](https://react.dev/) 19, TypeScript, [Tailwind CSS](https://tailwindcss.com/) 4, and [React Router](https://reactrouter.com/) 7
 - [Lenis](https://github.com/darkroomengineering/lenis) for smooth scrolling. `prefers-reduced-motion` settles the motion.
 - Dark is the default. Light mode sets `data-theme="light"` on the document element and stores the choice in `localStorage` under `theme`.
 - The production build inlines the document CSS and preloads the hero image. Hashed JavaScript and CSS are cached for a year. HTML, text, and JSON are revalidated. The rules are in `public/.htaccess`.

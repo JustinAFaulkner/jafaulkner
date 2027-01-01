@@ -169,7 +169,7 @@ function SeatingChart({ data }: { data: ConfigurationData }) {
                 const assigned = assignedSeats.has(seat)
                 const mailSpace = data.name === 'Mail' && row > 4
                 return (
-                  <div key={seat} className={`flex min-h-7 items-center justify-center rounded-sm font-label-tech text-[9px] transition-colors ${mailSpace ? 'bg-secondary/10 text-transparent' : assigned ? 'bg-primary/25 text-primary' : 'bg-surface-container-low text-outline'}`} aria-hidden={mailSpace}>
+                  <div key={seat} className={`flex min-h-7 items-center justify-center rounded-xs font-label-tech text-[9px] transition-colors ${mailSpace ? 'bg-secondary/10 text-transparent' : assigned ? 'bg-primary/25 text-primary' : 'bg-surface-container-low text-outline'}`} aria-hidden={mailSpace}>
                     {mailSpace ? null : seat}
                   </div>
                 )
@@ -179,7 +179,7 @@ function SeatingChart({ data }: { data: ConfigurationData }) {
         </div>
       </div>
       <div className="mt-space-sm flex flex-wrap items-center justify-between gap-x-3 gap-y-1 font-label-tech text-[10px] text-outline">
-        <span className="inline-flex items-center gap-2"><span className="h-2 w-2 rounded-sm bg-primary" />Assigned seats</span>
+        <span className="inline-flex items-center gap-2"><span className="h-2 w-2 rounded-xs bg-primary" />Assigned seats</span>
         {data.name === 'Mail' && <span className="text-secondary">MAIL SPACE</span>}
       </div>
     </div>
@@ -206,7 +206,7 @@ export function WeightBalanceExample() {
                 type="button"
                 aria-pressed={configuration === option}
                 onClick={() => setConfiguration(option)}
-                className={`rounded px-2.5 py-1.5 font-label-tech text-[11px] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${configuration === option ? 'bg-primary text-on-primary shadow-sm' : 'text-on-surface-variant hover:bg-surface-container-low hover:text-on-surface'}`}
+                className={`rounded px-2.5 py-1.5 font-label-tech text-[11px] transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary ${configuration === option ? 'bg-primary text-on-primary shadow-xs' : 'text-on-surface-variant hover:bg-surface-container-low hover:text-on-surface'}`}
               >
                 {configurations[option].name}
               </button>

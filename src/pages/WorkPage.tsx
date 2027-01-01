@@ -220,9 +220,9 @@ export function WorkPage() {
                 <span className="material-symbols-outlined text-primary text-[18px]">settings</span>
               </div>
               <div className="flex items-center gap-1 shrink-0">
-                <span className="w-4 h-4 rounded-sm bg-surface-container-high flex items-center justify-center text-outline text-[10px] font-bold">_</span>
-                <span className="w-4 h-4 rounded-sm bg-surface-container-high flex items-center justify-center text-outline text-[10px] font-bold">[]</span>
-                <span className="w-4 h-4 rounded-sm bg-error/60 flex items-center justify-center text-on-surface text-[10px] font-bold">X</span>
+                <span className="w-4 h-4 rounded-xs bg-surface-container-high flex items-center justify-center text-outline text-[10px] font-bold">_</span>
+                <span className="w-4 h-4 rounded-xs bg-surface-container-high flex items-center justify-center text-outline text-[10px] font-bold">[]</span>
+                <span className="w-4 h-4 rounded-xs bg-error/60 flex items-center justify-center text-on-surface text-[10px] font-bold">X</span>
               </div>
             </div>
 
@@ -371,7 +371,7 @@ export function WorkPage() {
               <Link
                 key={route.to}
                 to={route.to}
-                className="project-glow group flex min-w-0 items-center gap-3 overflow-hidden rounded-lg bg-surface-container-low px-4 py-3 transition-colors hover:bg-surface-container focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                className="project-glow group flex min-w-0 items-center gap-3 overflow-hidden rounded-lg bg-surface-container-low px-4 py-3 transition-colors hover:bg-surface-container focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary"
                 onMouseMove={trackGlow}
               >
                 <span className="relative z-10 font-label-tech text-label-tech text-primary">{route.index}</span>

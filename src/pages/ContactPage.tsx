@@ -142,16 +142,16 @@ export function ContactPage() {
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-space-md">
                 <div className="flex flex-col gap-1.5">
                   <label className="font-label-tech text-label-tech text-on-surface-variant uppercase" htmlFor="caller-name">Name / Handle *</label>
-                  <input id="caller-name" required type="text" value={name} onChange={(e) => setName(e.target.value)} placeholder="Elena Rostova" className="w-full bg-surface-container-lowest text-on-surface px-space-md py-3 rounded-DEFAULT font-body-md text-body-md focus:outline-none focus:ring-2 focus:ring-primary focus:bg-surface transition-all placeholder:text-outline/60 shadow-inner" />
+                  <input id="caller-name" required type="text" value={name} onChange={(e) => setName(e.target.value)} placeholder="Elena Rostova" className="w-full bg-surface-container-lowest text-on-surface px-space-md py-3 rounded-DEFAULT font-body-md text-body-md focus:outline-hidden focus:ring-2 focus:ring-primary focus:bg-surface transition-all placeholder:text-outline/60 shadow-inner" />
                 </div>
                 <div className="flex flex-col gap-1.5">
                   <label className="font-label-tech text-label-tech text-on-surface-variant uppercase" htmlFor="caller-org">Organization</label>
-                  <input id="caller-org" type="text" value={organization} onChange={(e) => setOrganization(e.target.value)} placeholder="Nexus Systems Inc." className="w-full bg-surface-container-lowest text-on-surface px-space-md py-3 rounded-DEFAULT font-body-md text-body-md focus:outline-none focus:ring-2 focus:ring-primary focus:bg-surface transition-all placeholder:text-outline/60 shadow-inner" />
+                  <input id="caller-org" type="text" value={organization} onChange={(e) => setOrganization(e.target.value)} placeholder="Nexus Systems Inc." className="w-full bg-surface-container-lowest text-on-surface px-space-md py-3 rounded-DEFAULT font-body-md text-body-md focus:outline-hidden focus:ring-2 focus:ring-primary focus:bg-surface transition-all placeholder:text-outline/60 shadow-inner" />
                 </div>
               </div>
               <div className="flex flex-col gap-1.5">
                 <label className="font-label-tech text-label-tech text-on-surface-variant uppercase" htmlFor="caller-email">Direct Email *</label>
-                <input id="caller-email" required type="email" inputMode="email" autoComplete="email" maxLength={1024} value={email} onChange={(e) => { setEmail(e.target.value); setError((current) => current === 'Invalid email address' ? null : current) }} placeholder="elena@domain.dev" aria-invalid={error === 'Invalid email address'} className="w-full bg-surface-container-lowest text-on-surface px-space-md py-3 rounded-DEFAULT font-body-md text-body-md focus:outline-none focus:ring-2 focus:ring-primary focus:bg-surface transition-all placeholder:text-outline/60 shadow-inner" />
+                <input id="caller-email" required type="email" inputMode="email" autoComplete="email" maxLength={1024} value={email} onChange={(e) => { setEmail(e.target.value); setError((current) => current === 'Invalid email address' ? null : current) }} placeholder="elena@domain.dev" aria-invalid={error === 'Invalid email address'} className="w-full bg-surface-container-lowest text-on-surface px-space-md py-3 rounded-DEFAULT font-body-md text-body-md focus:outline-hidden focus:ring-2 focus:ring-primary focus:bg-surface transition-all placeholder:text-outline/60 shadow-inner" />
               </div>
               <div className="flex flex-col gap-2 pt-1">
                 <label className="font-label-tech text-label-tech text-on-surface-variant uppercase">Topic</label>
@@ -171,7 +171,7 @@ export function ContactPage() {
                   <label className="font-label-tech text-label-tech text-on-surface-variant uppercase" htmlFor="message-body">Transmission Brief</label>
                   <span className="font-label-tech text-label-tech text-outline">Markdown supported</span>
                 </div>
-                <textarea id="message-body" required rows={4} value={message} onChange={(e) => setMessage(e.target.value)} placeholder="What are you working on, or what would you like to talk about?" className="w-full bg-surface-container-lowest text-on-surface px-space-md py-3 rounded-DEFAULT font-body-md text-body-md focus:outline-none focus:ring-2 focus:ring-primary focus:bg-surface transition-all placeholder:text-outline/60 shadow-inner resize-y" />
+                <textarea id="message-body" required rows={4} value={message} onChange={(e) => setMessage(e.target.value)} placeholder="What are you working on, or what would you like to talk about?" className="w-full bg-surface-container-lowest text-on-surface px-space-md py-3 rounded-DEFAULT font-body-md text-body-md focus:outline-hidden focus:ring-2 focus:ring-primary focus:bg-surface transition-all placeholder:text-outline/60 shadow-inner resize-y" />
               </div>
               <div className="flex flex-col sm:flex-row items-center justify-between gap-space-md pt-space-xs">
                 <button type="submit" disabled={submitting} className="w-full sm:w-auto px-8 py-3.5 rounded-full bg-surface-container-highest text-on-surface font-headline-sm text-body-md font-semibold hover:bg-primary hover:text-on-primary hover:scale-[1.02] active:scale-[0.98] transition-all flex items-center justify-center gap-2 group disabled:opacity-70 disabled:cursor-not-allowed border border-outline-variant/20 hover:border-primary">
