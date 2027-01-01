@@ -58,6 +58,21 @@ jobs:
     name: Contact endpoint
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    services:
+      mariadb:
+        image: mariadb:10.11
+        env:
+          MARIADB_DATABASE: portal_ci
+          MARIADB_USER: portal_ci
+          MARIADB_PASSWORD: ci-portal
+          MARIADB_ROOT_PASSWORD: ci-root
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="healthcheck.sh --connect --innodb_initialized"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=5
     steps:
       - uses: actions/checkout@v7
 
@@ -65,7 +80,7 @@ jobs:
         run: |
           set -euo pipefail
           sudo apt-get update
-          sudo apt-get install -y php-cli php-mbstring
+          sudo apt-get install -y php-cli php-mbstring php-mysql
           php -r 'exit(extension_loaded("sodium") ? 0 : 1);' || sudo apt-get install -y php-sodium
 
       - name: Check contact.php

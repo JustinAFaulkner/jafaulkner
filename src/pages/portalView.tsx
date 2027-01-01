@@ -38,13 +38,32 @@ export type EmailQuota = {
   monthly: QuotaPeriod
 }
 
+export type AccountStatus = 'active' | 'inactive'
+
+export type Account = {
+  id: number
+  company_name: string
+  contact_name: string
+  contact_email: string
+  invoice_email: string
+  status: AccountStatus
+}
+
+export type AccountDraft = {
+  company_name: string
+  contact_name: string
+  contact_email: string
+  invoice_email: string
+}
+
 export type InvoiceDraft = {
-  name: string
-  email: string
+  account_id: number
   memo: string
   days_until_due: number
   lines: { description: string; quantity: number; amount: string }[]
 }
+
+export type AccountFilter = 'active' | 'inactive' | 'all'
 
 type DraftLine = {
   description: string
@@ -171,42 +190,102 @@ export function PortalShell({ variant, children }: { variant: string; children: 
   )
 }
 
+function emptyAccountDraft(): AccountDraft {
+  return { company_name: '', contact_name: '', contact_email: '', invoice_email: '' }
+}
+
+function AccountFields({
+  draft,
+  onChange,
+  idPrefix,
+}: {
+  draft: AccountDraft
+  onChange: (next: AccountDraft) => void
+  idPrefix: string
+}) {
+  return (
+    <>
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-space-md">
+        <div className="flex flex-col gap-1.5">
+          <label className={labelClass} htmlFor={`${idPrefix}-company`}>Company name</label>
+          <input id={`${idPrefix}-company`} required value={draft.company_name} onChange={(event) => onChange({ ...draft, company_name: event.target.value })} autoComplete="organization" maxLength={120} className={fieldClass} />
+        </div>
+        <div className="flex flex-col gap-1.5">
+          <label className={labelClass} htmlFor={`${idPrefix}-contact`}>Main contact name</label>
+          <input id={`${idPrefix}-contact`} required value={draft.contact_name} onChange={(event) => onChange({ ...draft, contact_name: event.target.value })} autoComplete="name" maxLength={120} className={fieldClass} />
+        </div>
+      </div>
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-space-md">
+        <div className="flex flex-col gap-1.5">
+          <label className={labelClass} htmlFor={`${idPrefix}-signin`}>Main contact email</label>
+          <input id={`${idPrefix}-signin`} required type="email" inputMode="email" autoComplete="email" value={draft.contact_email} onChange={(event) => onChange({ ...draft, contact_email: event.target.value })} maxLength={254} className={fieldClass} />
+        </div>
+        <div className="flex flex-col gap-1.5">
+          <label className={labelClass} htmlFor={`${idPrefix}-invoice`}>Invoice email</label>
+          <input id={`${idPrefix}-invoice`} type="email" inputMode="email" autoComplete="email" value={draft.invoice_email} onChange={(event) => onChange({ ...draft, invoice_email: event.target.value })} maxLength={254} placeholder="Same as main contact email" className={fieldClass} />
+        </div>
+      </div>
+    </>
+  )
+}
+
 export function PortalDashboard({
   role,
   accountEmail,
   invoices,
   truncated,
+  accounts,
   quota,
   quotaNote,
   error,
   notice,
   creating,
+  savingAccount,
   onSignOut,
   onCreateInvoice,
+  onCreateAccount,
+  onUpdateAccount,
+  onSetAccountStatus,
 }: {
   role: Role
   accountEmail: string
   invoices: Invoice[]
   truncated: boolean
+  accounts: Account[]
   quota: EmailQuota | null
   quotaNote: string | null
   error: string | null
   notice: string | null
   creating: boolean
+  savingAccount: boolean
   onSignOut: () => void
   onCreateInvoice: (draft: InvoiceDraft) => Promise<boolean>
+  onCreateAccount: (draft: AccountDraft) => Promise<boolean>
+  onUpdateAccount: (id: number, draft: AccountDraft) => Promise<boolean>
+  onSetAccountStatus: (id: number, status: AccountStatus) => Promise<boolean>
 }) {
-  const [clientName, setClientName] = useState('')
-  const [clientEmail, setClientEmail] = useState('')
+  const [accountId, setAccountId] = useState('')
   const [memo, setMemo] = useState('')
   const [days, setDays] = useState('14')
   const [lines, setLines] = useState<DraftLine[]>([emptyLine()])
   const [formError, setFormError] = useState<string | null>(null)
+  const [accountDraft, setAccountDraft] = useState<AccountDraft>(emptyAccountDraft)
+  const [accountFilter, setAccountFilter] = useState<AccountFilter>('active')
+  const [editingId, setEditingId] = useState<number | null>(null)
+  const [editDraft, setEditDraft] = useState<AccountDraft>(emptyAccountDraft)
+
+  const activeAccounts = accounts.filter((account) => account.status === 'active')
+  const visibleAccounts = accounts.filter((account) => accountFilter === 'all' || account.status === accountFilter)
 
   async function submitInvoice(event: FormEvent) {
     event.preventDefault()
     if (creating) return
     setFormError(null)
+    const selected = Number(accountId)
+    if (!Number.isInteger(selected) || selected < 1) {
+      setFormError('Choose an active account.')
+      return
+    }
     const due = Number(days)
     if (!Number.isInteger(due) || due < 1 || due > 90) {
       setFormError('Due date must be between 1 and 90 days.')
@@ -225,18 +304,45 @@ export function PortalDashboard({
       })
     }
     const sent = await onCreateInvoice({
-      name: clientName.trim(),
-      email: clientEmail.trim(),
+      account_id: selected,
       memo: memo.trim(),
       days_until_due: due,
       lines: payloadLines,
     })
     if (!sent) return
-    setClientName('')
-    setClientEmail('')
+    setAccountId('')
     setMemo('')
     setDays('14')
     setLines([emptyLine()])
+  }
+
+  async function submitAccount(event: FormEvent) {
+    event.preventDefault()
+    if (savingAccount) return
+    setFormError(null)
+    const saved = await onCreateAccount({
+      company_name: accountDraft.company_name.trim(),
+      contact_name: accountDraft.contact_name.trim(),
+      contact_email: accountDraft.contact_email.trim(),
+      invoice_email: accountDraft.invoice_email.trim(),
+    })
+    if (!saved) return
+    setAccountDraft(emptyAccountDraft())
+  }
+
+  async function submitEdit(event: FormEvent) {
+    event.preventDefault()
+    if (savingAccount || editingId === null) return
+    setFormError(null)
+    const saved = await onUpdateAccount(editingId, {
+      company_name: editDraft.company_name.trim(),
+      contact_name: editDraft.contact_name.trim(),
+      contact_email: editDraft.contact_email.trim(),
+      invoice_email: editDraft.invoice_email.trim(),
+    })
+    if (!saved) return
+    setEditingId(null)
+    setEditDraft(emptyAccountDraft())
   }
 
   const shownError = formError ?? error
@@ -264,18 +370,115 @@ export function PortalDashboard({
       </div>
 
       {role === 'admin' && (
+        <section className="bg-surface-container-low rounded-lg p-space-lg flex flex-col gap-space-md">
+          <div className="flex flex-wrap items-end justify-between gap-space-sm">
+            <div className="flex flex-col gap-1">
+              <h2 className="font-headline-sm text-headline-sm text-on-surface">Accounts</h2>
+              <p className="font-body-sm text-body-sm text-on-surface-variant">Each company has one sign-in email. Inactive accounts cannot sign in or receive a new invoice.</p>
+            </div>
+            <div className="flex flex-wrap gap-space-sm">
+              {(['active', 'inactive', 'all'] as AccountFilter[]).map((filter) => (
+                <button
+                  key={filter}
+                  type="button"
+                  onClick={() => setAccountFilter(filter)}
+                  className={`font-label-tech text-label-tech transition-colors ${accountFilter === filter ? 'text-on-surface' : 'text-on-surface-variant hover:text-primary-fixed-dim'}`}
+                >
+                  {filter === 'active' ? 'Active' : filter === 'inactive' ? 'Inactive' : 'All'}
+                </button>
+              ))}
+            </div>
+          </div>
+          {visibleAccounts.length === 0 ? (
+            <p className="font-body-md text-body-md text-on-surface-variant">
+              {accountFilter === 'inactive' ? 'No inactive accounts.' : accountFilter === 'all' ? 'No accounts yet.' : 'No active accounts.'}
+            </p>
+          ) : (
+            <ul className="flex flex-col gap-space-md">
+              {visibleAccounts.map((account) => (
+                <li key={account.id} className="bg-surface-container-lowest rounded-lg p-space-md flex flex-col gap-space-sm">
+                  {editingId === account.id ? (
+                    <form className="flex flex-col gap-space-md" onSubmit={(event) => void submitEdit(event)}>
+                      <AccountFields draft={editDraft} onChange={setEditDraft} idPrefix={`edit-${account.id}`} />
+                      <div className="flex flex-wrap gap-space-md">
+                        <button type="submit" disabled={savingAccount} className="w-full sm:w-auto px-8 py-3.5 rounded-full bg-surface-container-highest text-on-surface font-headline-sm text-body-md font-semibold hover:bg-primary hover:text-on-primary transition-all disabled:opacity-70">
+                          {savingAccount ? 'Saving...' : 'Save account'}
+                        </button>
+                        <button type="button" className="font-label-tech text-label-tech text-on-surface-variant hover:text-primary-fixed-dim" onClick={() => { setEditingId(null); setEditDraft(emptyAccountDraft()) }}>
+                          Cancel
+                        </button>
+                      </div>
+                    </form>
+                  ) : (
+                    <>
+                      <div className="flex flex-wrap items-baseline justify-between gap-space-sm">
+                        <div className="flex flex-col gap-1">
+                          <span className="font-headline-sm text-headline-sm text-on-surface">{account.company_name}</span>
+                          <span className="font-body-sm text-body-sm text-on-surface-variant">{account.contact_name} · {account.contact_email}</span>
+                          {account.invoice_email !== account.contact_email && (
+                            <span className="font-body-sm text-body-sm text-on-surface-variant">Invoices {account.invoice_email}</span>
+                          )}
+                        </div>
+                        <span className="font-label-tech text-label-tech text-primary-fixed-dim">{account.status === 'active' ? 'Active' : 'Inactive'}</span>
+                      </div>
+                      <div className="flex flex-wrap gap-space-md pt-space-xs">
+                        <button
+                          type="button"
+                          className="font-label-tech text-label-tech text-on-surface-variant hover:text-primary-fixed-dim"
+                          onClick={() => {
+                            setEditingId(account.id)
+                            setEditDraft({
+                              company_name: account.company_name,
+                              contact_name: account.contact_name,
+                              contact_email: account.contact_email,
+                              invoice_email: account.invoice_email === account.contact_email ? '' : account.invoice_email,
+                            })
+                          }}
+                        >
+                          Edit
+                        </button>
+                        {account.status === 'active' ? (
+                          <button type="button" disabled={savingAccount} className="font-label-tech text-label-tech text-on-surface-variant hover:text-primary-fixed-dim disabled:opacity-70" onClick={() => void onSetAccountStatus(account.id, 'inactive')}>
+                            Inactivate
+                          </button>
+                        ) : (
+                          <button type="button" disabled={savingAccount} className="font-label-tech text-label-tech text-on-surface-variant hover:text-primary-fixed-dim disabled:opacity-70" onClick={() => void onSetAccountStatus(account.id, 'active')}>
+                            Reactivate
+                          </button>
+                        )}
+                      </div>
+                    </>
+                  )}
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+      )}
+
+      {role === 'admin' && (
+        <form className="bg-surface-container-low rounded-lg p-space-lg flex flex-col gap-space-md" onSubmit={(event) => void submitAccount(event)}>
+          <h2 className="font-headline-sm text-headline-sm text-on-surface">New account</h2>
+          <p className="font-body-sm text-body-sm text-on-surface-variant">Creates the Stripe customer. Leave the invoice email blank to use the main contact email.</p>
+          <AccountFields draft={accountDraft} onChange={setAccountDraft} idPrefix="account" />
+          <button type="submit" disabled={savingAccount} className="w-full sm:w-auto px-8 py-3.5 rounded-full bg-surface-container-highest text-on-surface font-headline-sm text-body-md font-semibold hover:bg-primary hover:text-on-primary transition-all disabled:opacity-70">
+            {savingAccount ? 'Saving...' : 'Create account'}
+          </button>
+        </form>
+      )}
+
+      {role === 'admin' && (
         <form className="bg-surface-container-low rounded-lg p-space-lg flex flex-col gap-space-md" onSubmit={(event) => void submitInvoice(event)}>
           <h2 className="font-headline-sm text-headline-sm text-on-surface">New invoice</h2>
-          <p className="font-body-sm text-body-sm text-on-surface-variant">Stripe emails the client and hosts the payment page.</p>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-space-md">
-            <div className="flex flex-col gap-1.5">
-              <label className={labelClass} htmlFor="invoice-name">Client name</label>
-              <input id="invoice-name" required value={clientName} onChange={(event) => setClientName(event.target.value)} autoComplete="name" maxLength={120} className={fieldClass} />
-            </div>
-            <div className="flex flex-col gap-1.5">
-              <label className={labelClass} htmlFor="invoice-email">Client email</label>
-              <input id="invoice-email" required type="email" inputMode="email" autoComplete="email" value={clientEmail} onChange={(event) => setClientEmail(event.target.value)} maxLength={254} className={fieldClass} />
-            </div>
+          <p className="font-body-sm text-body-sm text-on-surface-variant">Stripe emails the account invoice address and hosts the payment page.</p>
+          <div className="flex flex-col gap-1.5">
+            <label className={labelClass} htmlFor="invoice-account">Account</label>
+            <select id="invoice-account" required value={accountId} onChange={(event) => setAccountId(event.target.value)} className={fieldClass}>
+              <option value="">Choose an active account</option>
+              {activeAccounts.map((account) => (
+                <option key={account.id} value={String(account.id)}>{account.company_name}</option>
+              ))}
+            </select>
           </div>
           <div className="flex flex-col gap-1.5 max-w-xs">
             <label className={labelClass} htmlFor="invoice-days">Days until due</label>

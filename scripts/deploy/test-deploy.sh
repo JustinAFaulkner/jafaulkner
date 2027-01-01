@@ -388,6 +388,7 @@ assert_file "$stage/contact.php" "$(cat "$root/api/contact.php")" "staged API ke
 assert_file "$stage/mcp.php" "$(cat "$root/api/mcp.php")" "staged API keeps mcp.php"
 assert_file "$stage/portal.php" "$(cat "$root/api/portal.php")" "staged API keeps portal.php"
 assert_file "$stage/lib/portal_lib.php" "$(cat "$root/api/lib/portal_lib.php")" "staged API keeps the portal library"
+assert_file "$stage/lib/portal_accounts.php" "$(cat "$root/api/lib/portal_accounts.php")" "staged API keeps the account library"
 assert_file "$stage/.htaccess" "$(cat "$root/api/.htaccess")" "staged API keeps the deny rule"
 assert_absent "$stage/contact-secrets.php" "staged API omits contact-secrets.php"
 assert_absent "$stage/contact-secrets.example.php" "staged API omits the example secrets file"

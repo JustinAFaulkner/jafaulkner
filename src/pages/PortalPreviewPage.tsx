@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { PortalDashboard, PortalShell, type EmailQuota, type Invoice, type InvoiceDraft, type Role } from './portalView'
+import { PortalDashboard, PortalShell, type Account, type AccountDraft, type AccountStatus, type EmailQuota, type Invoice, type InvoiceDraft, type Role } from './portalView'
 
 const quota: EmailQuota = {
   daily: {
@@ -19,6 +19,25 @@ const quota: EmailQuota = {
     resets_at: '2027-01-11T00:00:00.000Z',
   },
 }
+
+const accounts: Account[] = [
+  {
+    id: 1,
+    company_name: 'Northwind Studio',
+    contact_name: 'Avery Chen',
+    contact_email: 'avery@northwind.example',
+    invoice_email: 'billing@northwind.example',
+    status: 'active',
+  },
+  {
+    id: 2,
+    company_name: 'Closed Harbor',
+    contact_name: 'Riley Shah',
+    contact_email: 'riley@harbor.example',
+    invoice_email: 'riley@harbor.example',
+    status: 'inactive',
+  },
+]
 
 const invoices: Invoice[] = [
   {
@@ -84,6 +103,21 @@ export function PortalPreviewPage({ role }: { role: Role }) {
     return true
   }
 
+  async function createAccount(_draft: AccountDraft): Promise<boolean> {
+    setNotice('The account was created.')
+    return true
+  }
+
+  async function updateAccount(_id: number, _draft: AccountDraft): Promise<boolean> {
+    setNotice('The account was updated.')
+    return true
+  }
+
+  async function setAccountStatus(_id: number, status: AccountStatus): Promise<boolean> {
+    setNotice(status === 'inactive' ? 'The account was inactivated.' : 'The account was reactivated.')
+    return true
+  }
+
   return (
     <PortalShell variant={role === 'admin' ? 'Manage' : 'Invoices'}>
       <PortalDashboard
@@ -91,13 +125,18 @@ export function PortalPreviewPage({ role }: { role: Role }) {
         accountEmail={role === 'admin' ? 'justinaveryfaulkner@gmail.com' : 'client@example.com'}
         invoices={invoices}
         truncated={false}
+        accounts={role === 'admin' ? accounts : []}
         quota={role === 'admin' ? quota : null}
         quotaNote={null}
         error={null}
         notice={notice}
         creating={false}
+        savingAccount={false}
         onSignOut={() => undefined}
         onCreateInvoice={createInvoice}
+        onCreateAccount={createAccount}
+        onUpdateAccount={updateAccount}
+        onSetAccountStatus={setAccountStatus}
       />
     </PortalShell>
   )

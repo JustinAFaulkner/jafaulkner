@@ -91,6 +91,21 @@ $uncapped = portal_usage_view([
 check(is_array($uncapped) && $uncapped['daily']['limit'] === null && $uncapped['daily']['remaining'] === null, 'a null daily limit stays uncapped');
 check(portal_usage_view(['emails' => ['daily' => ['used' => -1, 'limit' => 100, 'sent' => 0, 'received' => 0]]]) === null, 'a negative quota is rejected');
 
+$account = portal_account_input([
+    'company_name' => 'Northwind Studio',
+    'contact_name' => 'Avery Chen',
+    'contact_email' => 'Avery@Northwind.Example',
+    'invoice_email' => '',
+], 'admin@example.com');
+check(isset($account['value']) && $account['value']['contact_email'] === 'avery@northwind.example' && $account['value']['invoice_email'] === 'avery@northwind.example', 'blank invoice email uses the main contact email');
+check(isset(portal_account_input([
+    'company_name' => 'Northwind Studio',
+    'contact_name' => 'Avery Chen',
+    'contact_email' => 'admin@example.com',
+], 'admin@example.com')['error']), 'admin email cannot be a client sign-in email');
+check(portal_db_settings([]) === null, 'missing database settings are rejected');
+check(portal_account_id(0) === null && portal_account_id(4) === 4, 'account id must be a positive integer');
+
 file_put_contents($contracts . DIRECTORY_SEPARATOR . 'cus_ok.pdf', '%PDF-1.4');
 $contract = portal_contract_file($contracts, 'cus_ok');
 check(is_string($contract) && str_ends_with($contract, 'cus_ok.pdf'), 'contract file resolves by customer id');

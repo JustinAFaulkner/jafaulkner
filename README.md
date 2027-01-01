@@ -12,7 +12,7 @@ Personal site for Justin Faulkner [jafaulkner.com](https://jafaulkner.com) cover
 | --- | --- |
 | Read the site | Open [jafaulkner.com](https://jafaulkner.com) |
 | Run the pages on your machine | [Run the site](#run-the-site). Node.js 22 and npm. |
-| Check the PHP endpoints | [Checks](#checks). PHP CLI with `mbstring` and `sodium`. |
+| Check the PHP endpoints | [Checks](#checks). PHP CLI with `mbstring`, `sodium`, and `pdo_mysql`. |
 | Look up the public profile from an agent | Point it at [the profile server](#profile-server) |
 | Change the site | Open a pull request against `develop`. |
 
@@ -25,7 +25,7 @@ Personal site for Justin Faulkner [jafaulkner.com](https://jafaulkner.com) cover
 | `/stack` | Language and platform expertise. |
 | `/projects` | Independent work and personal projects. |
 | `/contact` | Contact page. |
-| `/portal` | Client portal. Email sign-in, invoices, and contract PDFs. |
+| `/portal` | Client portal. Email sign-in, company accounts, invoices, and contract PDFs. |
 
 `npm run dev` also serves `/portal-preview/admin` and `/portal-preview/client`. Those routes are left out of the production build.
 
@@ -40,7 +40,8 @@ The browser app is Vite and React. Apache serves the built files and sends unkno
 | `public/` | Fonts, images, `robots.txt`, `llms.txt`, `sitemap.xml`, and the agent discovery files. |
 | `design/images/` | Source photos. `scripts/images/optimize.mjs` writes the files in `public/images/`. |
 | `api/contact.php` | Contact form. Posts a Discord embed. |
-| `api/portal.php` | Client portal. Stripe holds the invoices. Resend sends the sign-in mail. |
+| `api/portal.php` | Client portal. Company accounts live in MySQL or MariaDB. Stripe holds the invoices. Resend sends the sign-in mail. |
+| `api/schema/accounts.sql` | Account table. Apply it by hand. Deploy does not upload `api/schema/`. |
 | `api/mcp.php` | Read-only profile server. |
 | `api/contact-secrets.example.php` | Key names the live API expects. |
 | `e2e/` | Playwright route checks. |
@@ -78,20 +79,27 @@ The script reads `DISCORD_WEBHOOK_URL` from the path in `CONTACT_SECRETS_FILE`. 
 
 ### Client portal
 
-`/portal` emails a sign-in link, then lists Stripe invoices for that address. The admin address can create an invoice and read Resend usage. A contract PDF is named with the Stripe customer id and is streamed to a signed-in session that can see that invoice. Card numbers stay on Stripe.
+`/portal` emails a sign-in link, then lists Stripe invoices for that company. A client signs in with the active account's main contact email. The admin address can manage company accounts, create an invoice for an active account, and read Resend usage. Creating an account creates the Stripe customer. An invoice no longer creates a customer from a new email. A contract PDF is named with the Stripe customer id and is streamed to a signed-in session that can see that invoice. Card numbers stay on Stripe.
+
+If the account database is missing or unreachable, the portal returns 503 and does not fall back to files or Stripe-only accounts.
 
 `/api/portal.php` takes an `action` query parameter.
 
 | Action | Method | Who |
 | --- | --- | --- |
-| `request-link` | POST | A valid email receives `{ "ok": true }`. Mail goes out when the address is the admin or a Stripe customer. |
+| `request-link` | POST | A valid email receives `{ "ok": true }`. Mail goes out when the address is the admin or an active account's main contact email. |
 | `redeem` | POST | The person who opened the link. Sets the session cookie. |
 | `session` | GET | The current cookie, or `{ "authenticated": false }`. |
 | `logout` | POST | Clears the session. |
-| `invoices` | GET | A signed-in client or the admin. |
+| `invoices` | GET | A signed-in client or the admin. Inactive accounts are omitted. |
 | `contract` | GET | A signed-in client or the admin, for an invoice they can see. |
-| `invoice` | POST | Admin. Creates a Stripe invoice. |
+| `invoice` | POST | Admin. Creates a Stripe invoice for an existing active account. |
 | `usage` | GET | Admin. Resend sending totals. |
+| `accounts` | GET | Admin. Lists accounts. `status` is `active` (default), `inactive`, or `all`. |
+| `account` | POST | Admin. Creates a company account and its Stripe customer. |
+| `account-update` | POST | Admin. Edits a company account and keeps Stripe in sync. |
+| `account-off` | POST | Admin. Inactivates an account. |
+| `account-on` | POST | Admin. Reactivates an account. |
 
 The key names and the directory layout are in [`api/contact-secrets.example.php`](api/contact-secrets.example.php). Generate each portal key with:
 
@@ -100,6 +108,8 @@ php -r "echo base64_encode(random_bytes(32)), PHP_EOL;"
 ```
 
 Run that twice per environment. Dev and production use different keys. `PORTAL_STATE_DIR` and `PORTAL_CONTRACTS_DIR` are absolute paths outside the document root. PHP must be able to write the state directory.
+
+Create a MySQL or MariaDB database for each environment, apply [`api/schema/accounts.sql`](api/schema/accounts.sql), and put the `PORTAL_DB_*` values in that environment's `contact-secrets.php`. PHP needs `pdo_mysql`. Leave `PORTAL_DB_PORT` empty to use 3306.
 
 ### Profile server
 
@@ -153,7 +163,7 @@ The PHP checks are bash scripts, the same ones CI runs. On Windows, run them fro
 
 CI runs four jobs on every push and pull request: deploy-script guards, the site build, the PHP endpoints, and the Playwright route checks. The workflow is [`.github/workflows/ci.yml`](.github/workflows/ci.yml).
 
-The PHP jobs need the CLI, `mbstring`, and `sodium`. They start a local server. Contact checks do not call Discord. Portal checks use fixtures for Stripe and Resend. Outbound HTTP from those servers is refused.
+The PHP jobs need the CLI, `mbstring`, `sodium`, and `pdo_mysql`. They start a local server. Contact checks do not call Discord. Portal checks use fixtures for Stripe and Resend, and a MySQL or MariaDB database named by `PORTAL_TEST_DB_*` (defaults match the CI service). Outbound HTTP from those servers is refused.
 
 ```bash
 bash scripts/ci/test-contact.sh
@@ -195,7 +205,7 @@ Issues and pull requests are welcome for the site: a broken route, a failing che
 
 The biography, project write-ups, and client records are personal. Change the biography in `content/biography.json`. Other content changes should match what is already public on the site.
 
-Leave `api/contact-secrets.php`, webhook URLs, and portal keys out of commits.
+Leave `api/contact-secrets.php`, webhook URLs, portal keys, and database passwords out of commits.
 
 ## License
 

@@ -18,6 +18,13 @@
 // Put one deny-all .htaccess in htdocs/jafaulkner-portal/.
 // The state directory must be writable by PHP.
 // A contract file is named with the Stripe customer id: cus_abc123.pdf
+//
+// PORTAL_DB_* is the MySQL or MariaDB database for company accounts.
+// Create the database in the host panel, then apply api/schema/accounts.sql.
+// Leave these empty only in the example file. A live portal with a missing
+// or unreachable database returns an error and does not fall back to files
+// or Stripe-only accounts. Dev and production use different databases.
+// PORTAL_DB_PORT may stay empty; the API then uses 3306.
 
 return [
     'DISCORD_WEBHOOK_URL' => '',
@@ -30,4 +37,9 @@ return [
     'PORTAL_BOX_KEY' => '',
     'PORTAL_STATE_DIR' => '',
     'PORTAL_CONTRACTS_DIR' => '',
+    'PORTAL_DB_HOST' => '',
+    'PORTAL_DB_NAME' => '',
+    'PORTAL_DB_USER' => '',
+    'PORTAL_DB_PASSWORD' => '',
+    'PORTAL_DB_PORT' => '',
 ];
