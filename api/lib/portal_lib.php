@@ -3,6 +3,8 @@
 
 declare(strict_types=1);
 
+require_once __DIR__ . '/portal_accounts.php';
+
 const PORTAL_STRIPE_VERSION = '2024-11-20.acacia';
 const PORTAL_COOKIE = '__Host-portal';
 const PORTAL_LINK_TTL = 600;
@@ -13,7 +15,7 @@ function portal_main(string $apiDir): never
 {
     $config = portal_config($apiDir);
     if ($config === null) {
-        portal_json(503, ['error' => 'The client portal is not available right now.']);
+        portal_json(503, ['error' => portal_config_error()]);
     }
 
     $method = $_SERVER['REQUEST_METHOD'] ?? 'GET';
@@ -86,6 +88,31 @@ function portal_main(string $apiDir): never
                 portal_json(403, ['error' => 'Forbidden']);
             }
             portal_usage($config);
+        case 'accounts':
+            if ($method !== 'GET') {
+                portal_json(405, ['error' => 'Method not allowed']);
+            }
+            portal_list_accounts($config);
+        case 'account':
+            if ($method !== 'POST') {
+                portal_json(405, ['error' => 'Method not allowed']);
+            }
+            portal_create_account($config);
+        case 'account-update':
+            if ($method !== 'POST') {
+                portal_json(405, ['error' => 'Method not allowed']);
+            }
+            portal_update_account($config);
+        case 'account-off':
+            if ($method !== 'POST') {
+                portal_json(405, ['error' => 'Method not allowed']);
+            }
+            portal_set_account_status($config, 'inactive');
+        case 'account-on':
+            if ($method !== 'POST') {
+                portal_json(405, ['error' => 'Method not allowed']);
+            }
+            portal_set_account_status($config, 'active');
         default:
             portal_json(404, ['error' => 'Not found']);
     }
@@ -109,9 +136,8 @@ function portal_request_link(array $config): never
         portal_json(429, ['error' => 'Please wait a few minutes and try again.']);
     }
 
-    $customers = portal_customers($config, $email, 1);
     $isAdmin = $email === $config['admin'];
-    $known = $isAdmin || (is_array($customers) && $customers !== []);
+    $known = $isAdmin || portal_active_account_for_email($config, $email) !== null;
     if ($known) {
         $token = portal_login_token($email, $config['hmac']);
         $link = $config['base'] . '/portal#t=' . rawurlencode($token);
@@ -137,12 +163,8 @@ function portal_redeem(array $config): never
         portal_json(400, ['error' => 'This sign-in link is no longer valid.']);
     }
     $email = $claims['e'];
-    $customers = null;
-    if ($email !== $config['admin']) {
-        $customers = portal_customers($config, $email, 1);
-        if ($customers === null) {
-            portal_json(503, ['error' => 'The client portal is not available right now.']);
-        }
+    if ($email !== $config['admin'] && portal_active_account_for_email($config, $email) === null) {
+        portal_json(400, ['error' => 'This sign-in link is no longer valid.']);
     }
     $spent = portal_spend($config['state'], $claims['jti'], $claims['exp']);
     if ($spent !== 'ok') {
@@ -153,9 +175,6 @@ function portal_redeem(array $config): never
         ]);
     }
     portal_prune_spent($config['state']);
-    if ($email !== $config['admin'] && $customers === []) {
-        portal_json(400, ['error' => 'This sign-in link is no longer valid.']);
-    }
 
     $sealed = portal_seal(['e' => $email, 'exp' => time() + PORTAL_COOKIE_TTL], $config['box']);
     portal_cookie($sealed, time() + PORTAL_COOKIE_TTL);
@@ -168,6 +187,10 @@ function portal_redeem(array $config): never
 function portal_list_invoices(array $config, array $actor): never
 {
     if ($actor['role'] === 'admin') {
+        $activeCustomers = [];
+        foreach (portal_accounts_rows($config, 'active') as $account) {
+            $activeCustomers[$account['stripe_customer_id']] = $account['company_name'];
+        }
         $data = portal_stripe($config, 'GET', '/v1/invoices?limit=100&expand[]=data.lines&expand[]=data.customer');
         if ($data === null) {
             portal_json(502, ['error' => 'Invoices are unavailable right now.']);
@@ -177,40 +200,38 @@ function portal_list_invoices(array $config, array $actor): never
             if (!is_array($invoice)) {
                 continue;
             }
-            $view = portal_invoice_view($invoice, $config['contracts'], null, null);
+            $customerId = portal_customer_id($invoice['customer'] ?? null);
+            if ($customerId === null || !isset($activeCustomers[$customerId])) {
+                continue;
+            }
+            $view = portal_invoice_view($invoice, $config['contracts'], $customerId, $activeCustomers[$customerId]);
             if ($view !== null) {
                 $views[] = $view;
             }
         }
         $truncated = !empty($data['has_more']);
     } else {
-        $customers = portal_customers($config, $actor['email'], 10);
-        if ($customers === null) {
+        $account = portal_active_account_for_email($config, $actor['email']);
+        if ($account === null) {
+            portal_json(401, ['error' => 'Sign in required']);
+        }
+        $data = portal_stripe(
+            $config,
+            'GET',
+            '/v1/invoices?customer=' . rawurlencode($account['stripe_customer_id']) . '&limit=100&expand[]=data.lines',
+        );
+        if ($data === null) {
             portal_json(502, ['error' => 'Invoices are unavailable right now.']);
         }
         $views = [];
-        $truncated = false;
-        foreach ($customers as $customer) {
-            $data = portal_stripe(
-                $config,
-                'GET',
-                '/v1/invoices?customer=' . rawurlencode($customer['id']) . '&limit=100&expand[]=data.lines',
-            );
-            if ($data === null) {
-                portal_json(502, ['error' => 'Invoices are unavailable right now.']);
+        $truncated = !empty($data['has_more']);
+        foreach ($data['data'] ?? [] as $invoice) {
+            if (!is_array($invoice) || ($invoice['status'] ?? '') === 'draft') {
+                continue;
             }
-            if (!empty($data['has_more'])) {
-                $truncated = true;
-            }
-            foreach ($data['data'] ?? [] as $invoice) {
-                if (!is_array($invoice) || ($invoice['status'] ?? '') === 'draft') {
-                    continue;
-                }
-                $name = portal_line($customer['name'] ?? '', 120);
-                $view = portal_invoice_view($invoice, $config['contracts'], $customer['id'], $name);
-                if ($view !== null) {
-                    $views[] = $view;
-                }
+            $view = portal_invoice_view($invoice, $config['contracts'], $account['stripe_customer_id'], $account['company_name']);
+            if ($view !== null) {
+                $views[] = $view;
             }
         }
     }
@@ -237,18 +258,12 @@ function portal_contract(array $config, array $actor): never
     if ($customerId === null) {
         portal_json(404, ['error' => 'Not found']);
     }
-    if ($actor['role'] !== 'admin') {
-        $email = '';
-        if (is_array($invoice['customer'] ?? null)) {
-            $email = portal_email($invoice['customer']['email'] ?? null) ?? '';
-        }
-        if ($email === '') {
-            $customer = portal_stripe($config, 'GET', '/v1/customers/' . $customerId);
-            $email = is_array($customer) ? (portal_email($customer['email'] ?? null) ?? '') : '';
-        }
-        if ($email === '' || $email !== $actor['email']) {
-            portal_json(404, ['error' => 'Not found']);
-        }
+    $account = portal_account_by_customer($config, $customerId);
+    if ($account === null || $account['status'] !== 'active') {
+        portal_json(404, ['error' => 'Not found']);
+    }
+    if ($actor['role'] !== 'admin' && $account['contact_email'] !== $actor['email']) {
+        portal_json(404, ['error' => 'Not found']);
     }
     $file = portal_contract_file($config['contracts'], $customerId);
     if ($file === null) {
@@ -277,22 +292,11 @@ function portal_create_invoice(array $config): never
         @set_time_limit(60);
     }
 
-    $customers = portal_customers($config, $input['email'], 1);
-    if ($customers === null) {
-        portal_json(502, ['error' => 'Stripe did not accept the invoice.']);
+    $account = portal_account_by_id($config, $input['account_id']);
+    if ($account === null || $account['status'] !== 'active') {
+        portal_json(400, ['error' => 'Choose an active account.']);
     }
-    if ($customers === []) {
-        $created = portal_stripe($config, 'POST', '/v1/customers', [
-            'email' => $input['email'],
-            'name' => $input['name'],
-        ], $input['idempotency'] . '-customer');
-        $customerId = is_array($created) ? portal_customer_id($created['id'] ?? null) : null;
-        if ($customerId === null) {
-            portal_json(502, ['error' => 'Stripe did not accept the invoice.']);
-        }
-    } else {
-        $customerId = $customers[0]['id'];
-    }
+    $customerId = $account['stripe_customer_id'];
 
     $invoiceFields = [
         'customer' => $customerId,
@@ -343,13 +347,9 @@ function portal_create_invoice(array $config): never
 
 function portal_invoice_input(array $body): array
 {
-    $name = portal_line($body['name'] ?? null, 120);
-    if ($name === null) {
-        return ['error' => 'Enter the client name.'];
-    }
-    $email = portal_email($body['email'] ?? null);
-    if ($email === null) {
-        return ['error' => 'Enter a valid client email.'];
+    $accountId = portal_account_id($body['account_id'] ?? null);
+    if ($accountId === null) {
+        return ['error' => 'Choose an active account.'];
     }
     $memo = portal_memo($body['memo'] ?? '');
     if ($memo === null) {
@@ -389,8 +389,7 @@ function portal_invoice_input(array $body): array
         ];
     }
     return ['value' => [
-        'name' => $name,
-        'email' => $email,
+        'account_id' => $accountId,
         'memo' => $memo,
         'days' => $days,
         'idempotency' => $key,
@@ -480,6 +479,10 @@ function portal_config(string $apiDir): ?array
         error_log('portal.php: secrets file not found');
         return null;
     }
+    clearstatcache(true, $secretsFile);
+    if (function_exists('opcache_invalidate')) {
+        opcache_invalidate($secretsFile, true);
+    }
     $secrets = require $secretsFile;
     if (!is_array($secrets)) {
         error_log('portal.php: secrets file must return an array');
@@ -531,6 +534,16 @@ function portal_config(string $apiDir): ?array
         error_log('portal.php: state directory is not writable');
         return null;
     }
+    $dbSettings = portal_db_settings($secrets);
+    if ($dbSettings === null) {
+        error_log('portal.php: account database is not configured');
+        portal_config_error('The client portal database is not configured.');
+        return null;
+    }
+    $db = portal_db_connect($dbSettings);
+    if ($db === null) {
+        return null;
+    }
 
     return [
         'stripe' => $stripe,
@@ -543,6 +556,7 @@ function portal_config(string $apiDir): ?array
         'box' => $box,
         'state' => $state,
         'contracts' => $contracts,
+        'db' => $db,
     ];
 }
 
@@ -926,9 +940,18 @@ function portal_actor(array $config): ?array
     if ($data === null) {
         return null;
     }
+    if ($data['e'] === $config['admin']) {
+        return [
+            'email' => $data['e'],
+            'role' => 'admin',
+        ];
+    }
+    if (portal_active_account_for_email($config, $data['e']) === null) {
+        return null;
+    }
     return [
         'email' => $data['e'],
-        'role' => $data['e'] === $config['admin'] ? 'admin' : 'client',
+        'role' => 'client',
     ];
 }
 
@@ -1164,18 +1187,41 @@ function portal_ci_exchange(string $method, string $url, ?string $body): array
             return [200, json_encode(['data' => [[
                 'id' => 'cus_client',
                 'email' => 'client@example.com',
-                'name' => 'Client',
+                'name' => 'Client Co',
+            ]]])];
+        }
+        if ($email === 'taken@example.com') {
+            return [200, json_encode(['data' => [[
+                'id' => 'cus_taken',
+                'email' => 'taken@example.com',
+                'name' => 'Taken Co',
             ]]])];
         }
         return [200, '{"data":[]}'];
     }
     if ($path === '/v1/customers' && $method === 'POST') {
-        return [200, '{"id":"cus_new","email":"newclient@example.com","name":"New Client"}'];
+        $createdEmail = 'newclient@example.com';
+        $createdName = 'New Client';
+        if (is_string($body) && $body !== '') {
+            $posted = [];
+            parse_str($body, $posted);
+            if (is_string($posted['email'] ?? null) && $posted['email'] !== '') {
+                $createdEmail = $posted['email'];
+            }
+            if (is_string($posted['name'] ?? null) && $posted['name'] !== '') {
+                $createdName = $posted['name'];
+            }
+        }
+        $createdId = $createdEmail === 'billing@newco.example' ? 'cus_new' : 'cus_' . substr(hash('sha256', $createdEmail), 0, 12);
+        return [200, json_encode(['id' => $createdId, 'email' => $createdEmail, 'name' => $createdName])];
     }
     if (preg_match('#^/v1/customers/(cus_[A-Za-z0-9]+)$#', $path, $matches) === 1 && $method === 'GET') {
         $id = $matches[1];
         $rowEmail = $id === 'cus_client' ? 'client@example.com' : 'other@example.com';
         return [200, json_encode(['id' => $id, 'email' => $rowEmail, 'name' => 'Customer'])];
+    }
+    if (preg_match('#^/v1/customers/(cus_[A-Za-z0-9]+)$#', $path, $matches) === 1 && $method === 'POST') {
+        return [200, json_encode(['id' => $matches[1], 'email' => 'updated@example.com', 'name' => 'Updated'])];
     }
     if ($path === '/v1/invoices' && $method === 'GET') {
         if ($customer === 'cus_other') {

@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useState } from 'react'
-import { PortalDashboard, PortalShell, type EmailQuota, type Invoice, type InvoiceDraft, type QuotaPeriod, type Role } from './portalView'
+import { PortalDashboard, PortalShell, type Account, type AccountDraft, type AccountStatus, type EmailQuota, type Invoice, type InvoiceDraft, type QuotaPeriod, type Role } from './portalView'
 
 const fieldClass =
   'w-full bg-surface-container-lowest text-on-surface px-space-md py-3 rounded font-body-md text-body-md focus:outline-hidden focus:ring-2 focus:ring-primary focus:bg-surface transition-all placeholder:text-outline/60'
@@ -79,10 +79,12 @@ export function PortalPage() {
   const [companyUrl, setCompanyUrl] = useState('')
   const [invoices, setInvoices] = useState<Invoice[]>([])
   const [truncated, setTruncated] = useState(false)
+  const [accounts, setAccounts] = useState<Account[]>([])
   const [error, setError] = useState<string | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
   const [sending, setSending] = useState(false)
   const [creating, setCreating] = useState(false)
+  const [savingAccount, setSavingAccount] = useState(false)
   const [quota, setQuota] = useState<EmailQuota | null>(null)
   const [quotaNote, setQuotaNote] = useState<string | null>(null)
 
@@ -135,6 +137,17 @@ export function PortalPage() {
       return true
     }
 
+    async function loadAccounts(): Promise<void> {
+      const response = await fetch('/api/portal.php?action=accounts&status=all', { credentials: 'same-origin' })
+      const data = await readJson(response)
+      if (cancelled) return
+      if (!response.ok || !data || !Array.isArray(data.accounts)) {
+        setError(errorText(data, 'Accounts are unavailable right now.'))
+        return
+      }
+      setAccounts(data.accounts as Account[])
+    }
+
     async function loadQuota() {
       const response = await fetch('/api/portal.php?action=usage', { credentials: 'same-origin' })
       const data = await readJson(response)
@@ -175,7 +188,10 @@ export function PortalPage() {
         if (data.role === 'admin' || data.role === 'client') setRole(data.role)
         if (typeof data.email === 'string') setAccountEmail(data.email)
         const signedIn = await loadInvoices()
-        if (signedIn && data.role === 'admin') await loadQuota()
+        if (signedIn && data.role === 'admin') {
+          await loadAccounts()
+          await loadQuota()
+        }
       } catch {
         if (!cancelled) setPhase('signed-out')
       }
@@ -226,6 +242,7 @@ export function PortalPage() {
     setRole(null)
     setAccountEmail('')
     setInvoices([])
+    setAccounts([])
     setNotice(null)
     setQuota(null)
     setQuotaNote(null)
@@ -243,8 +260,7 @@ export function PortalPage() {
         credentials: 'same-origin',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          name: draft.name,
-          email: draft.email,
+          account_id: draft.account_id,
           memo: draft.memo,
           days_until_due: draft.days_until_due,
           idempotency_key: crypto.randomUUID(),
@@ -270,6 +286,104 @@ export function PortalPage() {
       return false
     } finally {
       setCreating(false)
+    }
+  }
+
+  async function refreshAdminLists() {
+    const list = await fetch('/api/portal.php?action=invoices', { credentials: 'same-origin' })
+    const listData = await readJson(list)
+    if (list.ok && listData && Array.isArray(listData.invoices)) {
+      setInvoices(listData.invoices as Invoice[])
+      setTruncated(listData.truncated === true)
+    }
+    const accountsResponse = await fetch('/api/portal.php?action=accounts&status=all', { credentials: 'same-origin' })
+    const accountsData = await readJson(accountsResponse)
+    if (accountsResponse.ok && accountsData && Array.isArray(accountsData.accounts)) {
+      setAccounts(accountsData.accounts as Account[])
+    }
+  }
+
+  async function createAccount(draft: AccountDraft): Promise<boolean> {
+    if (savingAccount) return false
+    setError(null)
+    setNotice(null)
+    setSavingAccount(true)
+    try {
+      const response = await fetch('/api/portal.php?action=account', {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(draft),
+      })
+      const data = await readJson(response)
+      if (!response.ok || data?.ok !== true) {
+        setError(errorText(data, 'The account was not saved.'))
+        return false
+      }
+      setNotice('The account was created.')
+      await refreshAdminLists()
+      return true
+    } catch {
+      setError('The account was not saved.')
+      return false
+    } finally {
+      setSavingAccount(false)
+    }
+  }
+
+  async function updateAccount(id: number, draft: AccountDraft): Promise<boolean> {
+    if (savingAccount) return false
+    setError(null)
+    setNotice(null)
+    setSavingAccount(true)
+    try {
+      const response = await fetch('/api/portal.php?action=account-update', {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id, ...draft }),
+      })
+      const data = await readJson(response)
+      if (!response.ok || data?.ok !== true) {
+        setError(errorText(data, 'The account was not saved.'))
+        return false
+      }
+      setNotice('The account was updated.')
+      await refreshAdminLists()
+      return true
+    } catch {
+      setError('The account was not saved.')
+      return false
+    } finally {
+      setSavingAccount(false)
+    }
+  }
+
+  async function setAccountStatus(id: number, status: AccountStatus): Promise<boolean> {
+    if (savingAccount) return false
+    setError(null)
+    setNotice(null)
+    setSavingAccount(true)
+    try {
+      const response = await fetch(`/api/portal.php?action=${status === 'inactive' ? 'account-off' : 'account-on'}`, {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id }),
+      })
+      const data = await readJson(response)
+      if (!response.ok || data?.ok !== true) {
+        setError(errorText(data, 'The account status was not saved.'))
+        return false
+      }
+      setNotice(status === 'inactive' ? 'The account was inactivated.' : 'The account was reactivated.')
+      await refreshAdminLists()
+      return true
+    } catch {
+      setError('The account status was not saved.')
+      return false
+    } finally {
+      setSavingAccount(false)
     }
   }
 
@@ -318,13 +432,18 @@ export function PortalPage() {
             accountEmail={accountEmail}
             invoices={invoices}
             truncated={truncated}
+            accounts={accounts}
             quota={quota}
             quotaNote={quotaNote}
             error={error}
             notice={notice}
             creating={creating}
+            savingAccount={savingAccount}
             onSignOut={() => void logout()}
             onCreateInvoice={createInvoice}
+            onCreateAccount={createAccount}
+            onUpdateAccount={updateAccount}
+            onSetAccountStatus={setAccountStatus}
           />
         )}
     </PortalShell>

@@ -21,15 +21,20 @@ if ! php -r 'exit(extension_loaded("sodium") ? 0 : 1);'; then
   echo "php-sodium is required." >&2
   exit 1
 fi
+if ! php -r 'exit(extension_loaded("pdo_mysql") ? 0 : 1);'; then
+  echo "php-pdo_mysql is required." >&2
+  exit 1
+fi
 
 php -l "$root/api/portal.php" >/dev/null
 php -l "$root/api/lib/portal_lib.php" >/dev/null
+php -l "$root/api/lib/portal_accounts.php" >/dev/null
 
-if grep -n -E 'Access-Control-Allow-Origin|eval\(' "$root/api/portal.php" "$root/api/lib/portal_lib.php"; then
+if grep -n -E 'Access-Control-Allow-Origin|eval\(' "$root/api/portal.php" "$root/api/lib/portal_lib.php" "$root/api/lib/portal_accounts.php"; then
   echo "portal code allows every origin or evaluates input." >&2
   exit 1
 fi
-if grep -n -E 'rk_live_|sk_live_' "$root/api/portal.php" "$root/api/lib/portal_lib.php"; then
+if grep -n -E 'rk_live_|sk_live_' "$root/api/portal.php" "$root/api/lib/portal_lib.php" "$root/api/lib/portal_accounts.php"; then
   echo "portal code contains a live key." >&2
   exit 1
 fi
@@ -39,16 +44,25 @@ for needle in sodium_crypto_secretbox hash_equals __Host-portal 'follow_location
     exit 1
   fi
 done
+if ! grep -q -F -- 'portal_accounts' "$root/api/lib/portal_lib.php" || ! grep -q -F -- 'pdo_mysql' "$root/api/lib/portal_accounts.php"; then
+  echo "portal library is missing the account database." >&2
+  exit 1
+fi
 
 php "$root/scripts/ci/portal-unit.php"
 
 tmp="$(mktemp -d)"
 server_pid=""
+nodb_pid=""
 failures=0
 cleanup() {
   if [ -n "$server_pid" ]; then
     kill "$server_pid" >/dev/null 2>&1 || true
     wait "$server_pid" >/dev/null 2>&1 || true
+  fi
+  if [ -n "$nodb_pid" ]; then
+    kill "$nodb_pid" >/dev/null 2>&1 || true
+    wait "$nodb_pid" >/dev/null 2>&1 || true
   fi
   rm -rf "$tmp"
 }
@@ -75,6 +89,11 @@ export PORTAL_TEST_BOX="$(php -r 'echo base64_encode(random_bytes(32));')"
 export PORTAL_TEST_STATE="$tmp/state"
 export PORTAL_TEST_CONTRACTS="$tmp/contracts"
 export PORTAL_TEST_SECRETS="$CONTACT_SECRETS_FILE"
+export PORTAL_TEST_DB_HOST="${PORTAL_TEST_DB_HOST:-127.0.0.1}"
+export PORTAL_TEST_DB_NAME="${PORTAL_TEST_DB_NAME:-portal_ci}"
+export PORTAL_TEST_DB_USER="${PORTAL_TEST_DB_USER:-portal_ci}"
+export PORTAL_TEST_DB_PASSWORD="${PORTAL_TEST_DB_PASSWORD:-ci-portal}"
+export PORTAL_TEST_DB_PORT="${PORTAL_TEST_DB_PORT:-3306}"
 php -r '
 $secrets = [
   "DISCORD_WEBHOOK_URL" => "https://discord.com/api/webhooks/ci/blocked",
@@ -87,9 +106,23 @@ $secrets = [
   "PORTAL_BOX_KEY" => getenv("PORTAL_TEST_BOX"),
   "PORTAL_STATE_DIR" => getenv("PORTAL_TEST_STATE"),
   "PORTAL_CONTRACTS_DIR" => getenv("PORTAL_TEST_CONTRACTS"),
+  "PORTAL_DB_HOST" => getenv("PORTAL_TEST_DB_HOST"),
+  "PORTAL_DB_NAME" => getenv("PORTAL_TEST_DB_NAME"),
+  "PORTAL_DB_USER" => getenv("PORTAL_TEST_DB_USER"),
+  "PORTAL_DB_PASSWORD" => getenv("PORTAL_TEST_DB_PASSWORD"),
+  "PORTAL_DB_PORT" => getenv("PORTAL_TEST_DB_PORT"),
 ];
 file_put_contents(getenv("PORTAL_TEST_SECRETS"), "<?php\nreturn " . var_export($secrets, true) . ";\n");
 '
+php -r '
+$dsn = sprintf("mysql:host=%s;port=%s;dbname=%s;charset=utf8mb4", getenv("PORTAL_TEST_DB_HOST"), getenv("PORTAL_TEST_DB_PORT"), getenv("PORTAL_TEST_DB_NAME"));
+$pdo = new PDO($dsn, getenv("PORTAL_TEST_DB_USER"), getenv("PORTAL_TEST_DB_PASSWORD"), [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
+$sql = file_get_contents($argv[1]);
+$pdo->exec($sql);
+$pdo->exec("TRUNCATE TABLE portal_accounts");
+$statement = $pdo->prepare("INSERT INTO portal_accounts (company_name, contact_name, contact_email, invoice_email, stripe_customer_id, status) VALUES (?, ?, ?, ?, ?, ?)");
+$statement->execute(["Client Co", "Client Person", "client@example.com", "client@example.com", "cus_client", "active"]);
+' "$root/api/schema/accounts.sql"
 
 port=18180
 while [ "$port" -lt 18380 ]; do
@@ -166,8 +199,18 @@ printf '%s\n' '{}' > "$tmp/empty.json"
 printf '%s\n' 'Origin: https://evil.example' > "$tmp/evil.headers"
 printf '%s\n' 'Sec-Fetch-Site: cross-site' > "$tmp/cross.headers"
 cat > "$tmp/invoice.json" <<'EOF'
+{"account_id":1,"memo":"Homepage","days_until_due":14,"idempotency_key":"11111111-1111-4111-8111-111111111111","lines":[{"description":"Homepage refresh","quantity":1,"amount":"1500.00"}]}
+EOF
+cat > "$tmp/invoice-email.json" <<'EOF'
 {"name":"New Client","email":"newclient@example.com","memo":"Homepage","days_until_due":14,"idempotency_key":"11111111-1111-4111-8111-111111111111","lines":[{"description":"Homepage refresh","quantity":1,"amount":"1500.00"}]}
 EOF
+cat > "$tmp/account.json" <<'EOF'
+{"company_name":"New Co","contact_name":"New Contact","contact_email":"newcontact@example.com","invoice_email":"billing@newco.example"}
+EOF
+cat > "$tmp/account-taken.json" <<'EOF'
+{"company_name":"Taken Co","contact_name":"Taken Contact","contact_email":"taken-contact@example.com","invoice_email":"taken@example.com"}
+EOF
+printf '%s\n' '{"id":1}' > "$tmp/account-id.json"
 
 call GET - 'action=session'
 expect 'signed-out session is not an error' 200 '"authenticated":false'
@@ -215,20 +258,11 @@ fi
 : > "$fixture"
 call POST "$tmp/nobody.json" 'action=request-link'
 expect 'unknown address gets the same acknowledgement' 200 '"ok":true'
-if grep -q 'api.stripe.com/v1/customers' "$fixture" && ! grep -q 'api.resend.com' "$fixture"; then
+if ! grep -q 'api.resend.com' "$fixture" && ! grep -q 'api.stripe.com' "$fixture"; then
   pass 'unknown address is checked and not emailed'
 else
   fail 'unknown address is checked and not emailed'
   cat "$fixture" >&2 || true
-fi
-
-: > "$fixture"
-call POST "$tmp/down.json" 'action=request-link'
-expect 'stripe outage still acknowledges the form' 200 '"ok":true'
-if grep -q 'api.resend.com' "$fixture"; then
-  fail 'stripe outage sends no mail'
-else
-  pass 'stripe outage sends no mail'
 fi
 
 : > "$fixture"
@@ -309,6 +343,10 @@ call GET - 'action=contract&invoice=in_123/../../contact-secrets' "$tmp/client.h
 expect 'contract invoice id cannot be a path' 400 'Not found'
 
 : > "$fixture"
+call GET - 'action=accounts' "$tmp/client.headers"
+expect 'client cannot list accounts' 403 'Forbidden'
+
+: > "$fixture"
 call POST "$tmp/invoice.json" 'action=invoice' "$tmp/client.headers"
 expect 'client cannot create an invoice' 403 'Forbidden'
 if [ -s "$fixture" ]; then
@@ -365,15 +403,154 @@ else
   cat "$tmp/body" >&2 || true
 fi
 
+call GET - 'action=accounts' "$tmp/admin.headers"
+expect 'admin account list defaults to active' 200 'Client Co'
+if grep -q '"status":"active"' "$tmp/body" && ! grep -q 'cus_client' "$tmp/body"; then
+  pass 'admin account list hides the Stripe customer id'
+else
+  fail 'admin account list hides the Stripe customer id'
+  cat "$tmp/body" >&2 || true
+fi
+
+: > "$fixture"
+call POST "$tmp/account-taken.json" 'action=account' "$tmp/admin.headers"
+expect 'account create fails when the Stripe email exists' 409 'already exists in Stripe'
+
+: > "$fixture"
+call POST "$tmp/account.json" 'action=account' "$tmp/admin.headers"
+expect 'admin can create an account' 200 'New Co'
+if grep -q 'POST https://api.stripe.com/v1/customers' "$fixture" && grep -q 'billing%40newco.example' "$fixture"; then
+  pass 'account create makes the Stripe customer'
+else
+  fail 'account create makes the Stripe customer'
+  cat "$fixture" >&2 || true
+fi
+
+new_id="$(php -r '
+$body = json_decode(file_get_contents($argv[1]), true);
+$id = is_array($body) ? ($body["account"]["id"] ?? null) : null;
+if (!is_int($id) && !(is_string($id) && preg_match("/^[1-9][0-9]*$/", $id))) exit(1);
+echo $id;
+' "$tmp/body" || true)"
+
+call GET - 'action=accounts&status=all' "$tmp/admin.headers"
+expect 'admin can list every account' 200 'New Co'
+
+cat > "$tmp/account-overlap-contact.json" <<'EOF'
+{"company_name":"Overlap Contact Co","contact_name":"Overlap Contact","contact_email":"billing@newco.example","invoice_email":"overlap-contact@example.com"}
+EOF
+cat > "$tmp/account-overlap-invoice.json" <<'EOF'
+{"company_name":"Overlap Invoice Co","contact_name":"Overlap Invoice","contact_email":"overlap-invoice@example.com","invoice_email":"newcontact@example.com"}
+EOF
+: > "$fixture"
+call POST "$tmp/account-overlap-contact.json" 'action=account' "$tmp/admin.headers"
+expect 'create rejects a contact email that matches another invoice email' 409 'That email is already used by another account.'
+if grep -q 'POST https://api.stripe.com/v1/customers' "$fixture"; then
+  fail 'overlapping contact email does not create a Stripe customer'
+else
+  pass 'overlapping contact email does not create a Stripe customer'
+fi
+
+: > "$fixture"
+call POST "$tmp/account-overlap-invoice.json" 'action=account' "$tmp/admin.headers"
+expect 'create rejects an invoice email that matches another contact email' 409 'That email is already used by another account.'
+if grep -q 'POST https://api.stripe.com/v1/customers' "$fixture"; then
+  fail 'overlapping invoice email does not create a Stripe customer'
+else
+  pass 'overlapping invoice email does not create a Stripe customer'
+fi
+
+if [ -z "$new_id" ]; then
+  fail 'created account id is available for email checks'
+else
+  pass 'created account id is available for email checks'
+fi
+
+if [ -n "$new_id" ]; then
+  php -r '
+  $payload = [
+    "id" => (int) $argv[1],
+    "company_name" => "New Co",
+    "contact_name" => "New Contact",
+    "contact_email" => "billing@newco.example",
+    "invoice_email" => "billing@newco.example",
+  ];
+  file_put_contents($argv[2], json_encode($payload));
+  ' "$new_id" "$tmp/account-same-email.json"
+  call POST "$tmp/account-same-email.json" 'action=account-update' "$tmp/admin.headers"
+  expect 'edit allows one account to use the same address for both emails' 200 'billing@newco.example'
+
+  php -r '
+  $payload = [
+    "id" => (int) $argv[1],
+    "company_name" => "New Co",
+    "contact_name" => "New Contact",
+    "contact_email" => "client@example.com",
+    "invoice_email" => "billing@newco.example",
+  ];
+  file_put_contents($argv[2], json_encode($payload));
+  ' "$new_id" "$tmp/account-overlap-edit.json"
+  : > "$fixture"
+  call POST "$tmp/account-overlap-edit.json" 'action=account-update' "$tmp/admin.headers"
+  expect 'edit rejects an email that matches another account' 409 'That email is already used by another account.'
+  if grep -q 'POST https://api.stripe.com/v1/customers/' "$fixture"; then
+    fail 'overlapping edit does not update Stripe'
+  else
+    pass 'overlapping edit does not update Stripe'
+  fi
+fi
+
+: > "$fixture"
+call POST "$tmp/invoice-email.json" 'action=invoice' "$tmp/admin.headers"
+expect 'invoice create rejects a bare email' 400 'Choose an active account.'
+if grep -q 'POST https://api.stripe.com/v1/customers' "$fixture"; then
+  fail 'invoice create does not create a Stripe customer'
+else
+  pass 'invoice create does not create a Stripe customer'
+fi
+
 : > "$fixture"
 call POST "$tmp/invoice.json" 'action=invoice' "$tmp/admin.headers"
 expect 'admin can send an invoice' 200 'INV-0002'
-if grep -q 'unit_amount=150000' "$fixture" && grep -q '/v1/invoices/in_new/send' "$fixture" && grep -q 'customer=cus_new' "$fixture"; then
+if grep -q 'unit_amount=150000' "$fixture" && grep -q '/v1/invoices/in_new/send' "$fixture" && grep -q 'customer=cus_client' "$fixture" && ! grep -q 'POST https://api.stripe.com/v1/customers' "$fixture"; then
   pass 'admin invoice is created, itemized, and sent'
 else
   fail 'admin invoice is created, itemized, and sent'
   cat "$fixture" >&2 || true
 fi
+
+call POST "$tmp/account-id.json" 'action=account-off' "$tmp/admin.headers"
+expect 'admin can inactivate an account' 200 '"status":"inactive"'
+
+call GET - 'action=accounts' "$tmp/admin.headers"
+expect 'default account list hides inactive accounts' 200 'New Co'
+if grep -q 'Client Co' "$tmp/body"; then
+  fail 'default account list hides inactive accounts'
+else
+  pass 'default account list hides inactive accounts'
+fi
+
+call GET - 'action=accounts&status=inactive' "$tmp/admin.headers"
+expect 'inactive filter shows the inactivated account' 200 'Client Co'
+
+: > "$fixture"
+call POST "$tmp/client.json" 'action=request-link'
+expect 'inactive account gets the same acknowledgement' 200 '"ok":true'
+if grep -q 'api.resend.com' "$fixture"; then
+  fail 'inactive account is not emailed'
+else
+  pass 'inactive account is not emailed'
+fi
+
+call GET - 'action=session' "$tmp/client.headers"
+expect 'inactive account cookie is signed out' 200 '"authenticated":false'
+
+: > "$fixture"
+call POST "$tmp/invoice.json" 'action=invoice' "$tmp/admin.headers"
+expect 'inactive account cannot receive a new invoice' 400 'Choose an active account.'
+
+call POST "$tmp/account-id.json" 'action=account-on' "$tmp/admin.headers"
+expect 'admin can reactivate an account' 200 '"status":"active"'
 
 call POST "$tmp/empty.json" 'action=logout' "$tmp/admin.headers"
 expect 'sign-out succeeds' 200 '"ok":true'
@@ -398,6 +575,68 @@ if [ -s "$outbound" ]; then
 else
   pass 'portal handler made no outbound request'
 fi
+
+export PORTAL_TEST_NODB_SECRETS="$tmp/secrets-nodb.php"
+php -r '
+$secrets = [
+  "DISCORD_WEBHOOK_URL" => "https://discord.com/api/webhooks/ci/blocked",
+  "STRIPE_SECRET_KEY" => "sk_test_ci",
+  "RESEND_API_KEY" => "re_test_ci_key",
+  "PORTAL_FROM_EMAIL" => "Justin Faulkner <portal@example.com>",
+  "PORTAL_BASE_URL" => "https://portal.example",
+  "PORTAL_ADMIN_EMAIL" => "admin@example.com",
+  "PORTAL_HMAC_KEY" => getenv("PORTAL_TEST_HMAC"),
+  "PORTAL_BOX_KEY" => getenv("PORTAL_TEST_BOX"),
+  "PORTAL_STATE_DIR" => getenv("PORTAL_TEST_STATE"),
+  "PORTAL_CONTRACTS_DIR" => getenv("PORTAL_TEST_CONTRACTS"),
+];
+file_put_contents(getenv("PORTAL_TEST_NODB_SECRETS"), "<?php\nreturn " . var_export($secrets, true) . ";\n");
+'
+
+nodb_port=$((port + 1))
+while [ "$nodb_port" -lt 18380 ]; do
+  if ! (echo >/dev/tcp/127.0.0.1/"$nodb_port") >/dev/null 2>&1; then
+    break
+  fi
+  nodb_port=$((nodb_port + 1))
+done
+if [ "$nodb_port" -ge 18380 ]; then
+  echo "No free port for the missing-database server." >&2
+  exit 1
+fi
+
+nodb_base="http://127.0.0.1:$nodb_port"
+CONTACT_SECRETS_FILE="$tmp/secrets-nodb.php" php \
+  -d auto_prepend_file="$prepend" \
+  -d display_errors=0 \
+  -d log_errors=1 \
+  -d opcache.enable_cli=0 \
+  -S "127.0.0.1:$nodb_port" \
+  -t "$tmp/docroot" \
+  "$router" \
+  >"$tmp/nodb-server.log" 2>&1 &
+nodb_pid="$!"
+
+nodb_ready=0
+for _ in $(seq 1 100); do
+  php -d display_errors=0 "$client" GET - "$nodb_base/probe" "$tmp/body" >/dev/null 2>>"$tmp/client.err" || true
+  if [ -f "$tmp/body" ] && grep -q -F 'blocked' "$tmp/body"; then
+    nodb_ready=1
+    break
+  fi
+  sleep 0.1
+done
+if [ "$nodb_ready" -ne 1 ]; then
+  echo "The missing-database test server did not start." >&2
+  cat "$tmp/nodb-server.log" >&2 || true
+  exit 1
+fi
+
+saved_base="$base"
+base="$nodb_base"
+call GET - 'action=session'
+expect 'missing database fails closed' 503 'database is not configured'
+base="$saved_base"
 
 if [ "$failures" -ne 0 ]; then
   echo "$failures portal check(s) failed." >&2
