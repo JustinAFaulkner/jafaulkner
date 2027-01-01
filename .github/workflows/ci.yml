@@ -49,6 +49,7 @@ jobs:
           set -euo pipefail
           set +x
           unset VITE_API_BASE
+          node scripts/content/sync-biography.mjs --check
           npm run build
           scripts/deploy/check-frontend-build.sh dist
           bash scripts/ci/check-discovery.sh dist

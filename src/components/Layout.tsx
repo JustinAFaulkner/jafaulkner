@@ -124,7 +124,7 @@ export function Layout() {
               </Link>
             </div>
             <div className="flex items-center gap-space-md">
-              <Link to="/contact" className="group relative inline-flex items-center gap-2 overflow-hidden rounded-full border border-primary bg-background px-4 py-2 text-on-surface focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
+              <Link to="/contact" className="group relative inline-flex items-center gap-2 overflow-hidden rounded-full border border-primary bg-background px-4 py-2 text-on-surface focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary">
                 <span aria-hidden="true" className="contact-sheen pointer-events-none absolute inset-y-0 left-0 w-2/5"></span>
                 <span className="relative font-label-tech text-label-tech">Get in touch</span>
                 <span className="contact-arrow relative material-symbols-outlined text-[16px] text-primary/45 transition duration-300 group-hover:translate-x-0.5 group-hover:text-primary-fixed">arrow_forward</span>

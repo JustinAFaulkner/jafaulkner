@@ -7,6 +7,7 @@ import { WeightBalanceExample } from '../components/WeightBalanceExample'
 import { CompanyLink } from '../components/CompanyLink'
 import { trackGlow } from '../lib/trackGlow'
 import { heroBlueprint } from '../heroBlueprint'
+import biography from '../../content/biography.json'
 
 interface ProjectData {
   id: string
@@ -143,7 +144,7 @@ export function WorkPage() {
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-gutter mb-space-l items-start">
               <div className="lg:col-span-10">
                 <p className="font-body-lg text-body-lg text-on-surface-variant leading-relaxed">
-                  Software Engineer of 5+ years specializing in business-critical applications, backend services, complex systems integration, and payment infrastructure. Core engineer on the Takeflite aviation platform powering 60+ airlines worldwide.
+                  {biography.summary}
                 </p>
               </div>
             </div>
@@ -156,7 +157,7 @@ export function WorkPage() {
             <div className="flex flex-1 flex-wrap items-center justify-center gap-x-space-md gap-y-2 py-1 min-w-0 md:flex-nowrap md:overflow-x-auto no-scrollbar">
               <div className="flex items-center gap-space-xs md:shrink-0 md:whitespace-nowrap">
                 <span className="text-outline">LOCATION:</span>
-                <span className="text-on-surface font-semibold">Johnson City, TN</span>
+                <span className="text-on-surface font-semibold">{biography.location}</span>
               </div>
               <span className="text-outline-variant font-normal">•</span>
               <div className="flex items-center gap-space-xs md:shrink-0 md:whitespace-nowrap">
@@ -190,9 +191,20 @@ export function WorkPage() {
                 <div className="flex flex-wrap items-center justify-between gap-x-space-sm gap-y-1">
                   <span className="font-label-tech text-label-tech text-tertiary uppercase tracking-widest">Career &amp; Engineering Trajectory</span>
                 </div>
-                <p className="font-body-lg text-body-lg text-on-surface leading-relaxed">My career in technology took flight in Alaska's demanding aviation tourism sector. Managing ground flight operations and interfacing with frontline dispatch instilled an unwavering appreciation for high-stakes precision, zero-downtime reliability, and direct empathy for end users whose livelihoods hinge on dependable software.</p>
-                <p className="font-body-md text-body-md text-on-surface-variant leading-relaxed">I leveraged that domain depth into technical problem solving at <CompanyLink href="https://portside.co/products/takeflite/">Takeflite Solutions</CompanyLink>, advancing quickly from frontline technical support into core software engineering. There, I designed, patched, and modernized enterprise passenger service systems (PSS) trusted by more than 60 regional airlines and charter operators around the world, handling complex schedules, revenue accounting, and mission-critical processes.</p>
-                <p className="font-body-md text-body-md text-on-surface-variant leading-relaxed">I then supported Takeflite through its acquisition by <CompanyLink href="https://portside.co/">Portside</CompanyLink>, continuing the enterprise .NET backends and the payment integrations already underway. Building resilient payment routing, nuanced transaction handling, and hardened API pipelines taught me that behind every successful platform is disciplined operational execution and rigorous attention to edge cases.</p>
+                {biography.paragraphs.map((paragraph, index) => (
+                  <p
+                    key={index}
+                    className={index === 0
+                      ? 'font-body-lg text-body-lg text-on-surface leading-relaxed'
+                      : 'font-body-md text-body-md text-on-surface-variant leading-relaxed'}
+                  >
+                    {paragraph.parts.map((part, partIndex) => (
+                      part.href
+                        ? <CompanyLink key={partIndex} href={part.href}>{part.text}</CompanyLink>
+                        : <span key={partIndex}>{part.text}</span>
+                    ))}
+                  </p>
+                ))}
               </div>
             </div>
           </div>
@@ -208,9 +220,9 @@ export function WorkPage() {
                 <span className="material-symbols-outlined text-primary text-[18px]">settings</span>
               </div>
               <div className="flex items-center gap-1 shrink-0">
-                <span className="w-4 h-4 rounded-sm bg-surface-container-high flex items-center justify-center text-outline text-[10px] font-bold">_</span>
-                <span className="w-4 h-4 rounded-sm bg-surface-container-high flex items-center justify-center text-outline text-[10px] font-bold">[]</span>
-                <span className="w-4 h-4 rounded-sm bg-error/60 flex items-center justify-center text-on-surface text-[10px] font-bold">X</span>
+                <span className="w-4 h-4 rounded-xs bg-surface-container-high flex items-center justify-center text-outline text-[10px] font-bold">_</span>
+                <span className="w-4 h-4 rounded-xs bg-surface-container-high flex items-center justify-center text-outline text-[10px] font-bold">[]</span>
+                <span className="w-4 h-4 rounded-xs bg-error/60 flex items-center justify-center text-on-surface text-[10px] font-bold">X</span>
               </div>
             </div>
 
@@ -232,7 +244,7 @@ export function WorkPage() {
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-space-lg gap-y-space-sm">
                   <div className="flex flex-col gap-0.5">
                     <span className="font-label-tech text-label-tech text-outline uppercase tracking-wide">Base</span>
-                    <span className="font-body-sm text-body-sm text-tertiary font-medium">Johnson City, TN</span>
+                    <span className="font-body-sm text-body-sm text-tertiary font-medium">{biography.location}</span>
                   </div>
                   <div className="flex flex-col gap-0.5">
                     <span className="font-label-tech text-label-tech text-outline uppercase tracking-wide">Experience</span>
@@ -359,7 +371,7 @@ export function WorkPage() {
               <Link
                 key={route.to}
                 to={route.to}
-                className="project-glow group flex min-w-0 items-center gap-3 overflow-hidden rounded-lg bg-surface-container-low px-4 py-3 transition-colors hover:bg-surface-container focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                className="project-glow group flex min-w-0 items-center gap-3 overflow-hidden rounded-lg bg-surface-container-low px-4 py-3 transition-colors hover:bg-surface-container focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary"
                 onMouseMove={trackGlow}
               >
                 <span className="relative z-10 font-label-tech text-label-tech text-primary">{route.index}</span>

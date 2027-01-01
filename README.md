@@ -1,33 +1,31 @@
 # Justin Faulkner
 
-Personal site for [jafaulkner.com](https://jafaulkner.com). The pages cover engineering work, experience, the stack, independent projects, and a contact form. A client portal lists invoices. A read-only [MCP](https://modelcontextprotocol.io) server repeats the public biography for agents.
+Personal site for Justin Faulkner [jafaulkner.com](https://jafaulkner.com) covering engineering work highlights, experience, and more. Includes a read-only [MCP](https://modelcontextprotocol.io) server that serves the public information for agents.
 
 [![Site](https://img.shields.io/badge/site-jafaulkner.com-6A4DE6)](https://jafaulkner.com)
-[![CI](https://img.shields.io/github/actions/workflow/status/JustinAFaulkner/jafaulkner/ci.yml?branch=develop&label=CI)](https://github.com/JustinAFaulkner/jafaulkner/actions/workflows/ci.yml)
+[![CI](https://img.shields.io/github/actions/workflow/status/JustinAFaulkner/jafaulkner/ci.yml?branch=main&label=CI)](https://github.com/JustinAFaulkner/jafaulkner/actions/workflows/ci.yml?query=branch%3Amain)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
-
-The live site is [jafaulkner.com](https://jafaulkner.com). This repository is the source for that site.
 
 ## Start here
 
-| You want | Do this |
+| You want to | Do this |
 | --- | --- |
 | Read the site | Open [jafaulkner.com](https://jafaulkner.com) |
 | Run the pages on your machine | [Run the site](#run-the-site). Node.js 22 and npm. |
 | Check the PHP endpoints | [Checks](#checks). PHP CLI with `mbstring` and `sodium`. |
 | Look up the public profile from an agent | Point it at [the profile server](#profile-server) |
-| Change the site | Open a pull request against `develop`. A push to `main` deploys production. |
+| Change the site | Open a pull request against `develop`. |
 
 ## Pages
 
 | Path | What it is |
 | --- | --- |
-| `/` and `/work` | Home. Selected systems and a short biography. |
-| `/experience` | Work at Takeflite and Portside, and earlier aviation operations work in Alaska. |
-| `/stack` | Languages and platforms from that work. |
-| `/projects` | Independent work, including [Pikas.info](https://pikas.info/) and the [FFR Perfect Project](https://ffrperfectproject.com/). The route is published. The navigation bar lists Home, Experience, Stack, and Contact. |
-| `/contact` | Contact form. Name, email, and message are required. |
-| `/portal` | Client portal. Email sign-in, invoices, and contract PDFs. The link sits in the desktop footer. |
+| `/` and `/work` | Home; selected engineering snapshots and a short biography. |
+| `/experience` | Work and educational history. |
+| `/stack` | Language and platform expertise. |
+| `/projects` | Independent work and personal projects. |
+| `/contact` | Contact page. |
+| `/portal` | Client portal. Email sign-in, invoices, and contract PDFs. |
 
 `npm run dev` also serves `/portal-preview/admin` and `/portal-preview/client`. Those routes are left out of the production build.
 
@@ -38,12 +36,13 @@ The browser app is Vite and React. Apache serves the built files and sends unkno
 | Path | Role |
 | --- | --- |
 | `src/` | React pages, layout, and theme. |
+| `content/biography.json` | Home-page biography. `llms.txt` and the MCP profile are generated from it. |
 | `public/` | Fonts, images, `robots.txt`, `llms.txt`, `sitemap.xml`, and the agent discovery files. |
 | `design/images/` | Source photos. `scripts/images/optimize.mjs` writes the files in `public/images/`. |
 | `api/contact.php` | Contact form. Posts a Discord embed. |
 | `api/portal.php` | Client portal. Stripe holds the invoices. Resend sends the sign-in mail. |
 | `api/mcp.php` | Read-only profile server. |
-| `api/contact-secrets.example.php` | Key names the live API expects. The real file is `api/contact-secrets.php`. It is gitignored and never uploaded. |
+| `api/contact-secrets.example.php` | Key names the live API expects. |
 | `e2e/` | Playwright route checks. |
 | `scripts/ci/` | PHP contract checks and the discovery-file check. |
 | `scripts/deploy/` | Build, upload, and rollback. |
@@ -51,11 +50,11 @@ The browser app is Vite and React. Apache serves the built files and sends unkno
 
 The Stack page describes work done on other systems: VB.NET, C#, SQL Server, payment integrations, and Azure. This repository is TypeScript, React, and PHP.
 
-The public biography is written in the React pages, in `api/mcp.php`, and in `public/llms.txt`. A wording change belongs in each place that states it.
+The public biography lives in [`content/biography.json`](content/biography.json). The home page reads that file. `npm run dev` and `npm run build` write the same text into `public/llms.txt` and `api/mcp.php`.
 
 ### Frontend
 
-- [Vite](https://vite.dev/) 8, [React](https://react.dev/) 19, TypeScript, [Tailwind CSS](https://tailwindcss.com/) 3, and [React Router](https://reactrouter.com/) 7
+- [Vite](https://vite.dev/) 8, [React](https://react.dev/) 19, TypeScript, [Tailwind CSS](https://tailwindcss.com/) 4, and [React Router](https://reactrouter.com/) 7
 - [Lenis](https://github.com/darkroomengineering/lenis) for smooth scrolling. `prefers-reduced-motion` settles the motion.
 - Dark is the default. Light mode sets `data-theme="light"` on the document element and stores the choice in `localStorage` under `theme`.
 - The production build inlines the document CSS and preloads the hero image. Hashed JavaScript and CSS are cached for a year. HTML, text, and JSON are revalidated. The rules are in `public/.htaccess`.
@@ -73,7 +72,7 @@ The public biography is written in the React pages, in `api/mcp.php`, and in `pu
 | `scopes` | Optional array of strings. |
 | `contact_company_url` | Honeypot. A filled value is acknowledged and is not forwarded. |
 
-The script reads `DISCORD_WEBHOOK_URL` from `contact-secrets.php` next to it, or from the path in `CONTACT_SECRETS_FILE`. A missing or invalid webhook returns 503. One address may complete one attempt per 10 seconds.
+The script reads `DISCORD_WEBHOOK_URL` from the path in `CONTACT_SECRETS_FILE`. A missing or invalid webhook returns 503. One address may complete one attempt per 10 seconds.
 
 `npm run dev` serves the pages. The form posts to `/api/contact.php` on the host that served the page, so a local Vite session has no contact endpoint unless you put the PHP files behind that path yourself.
 
@@ -110,7 +109,7 @@ It returns the public biography. It cannot send a message or store data.
 
 | Tool | Returns |
 | --- | --- |
-| `get_profile` | Short biography. |
+| `get_profile` | Home-page biography. |
 | `get_experience` | Takeflite, Portside, and Northern Alaska Tour Company. |
 | `get_projects` | Pikas.info and the FFR Perfect Project. |
 | `get_stack` | Languages and platforms named on the site. |
@@ -143,6 +142,7 @@ Vite prints a local URL. `npm run build` typechecks and writes `dist/`. `npm run
 | --- | --- |
 | `npm run dev` | Vite dev server, including the portal preview routes. |
 | `npm run build` | Typecheck and production build. |
+| `npm run sync:biography` | Write `llms.txt` and the MCP profile from `content/biography.json`. |
 | `npm run preview` | Serve `dist/`. |
 | `npm run test:e2e` | Playwright checks. Builds first when `CI` is unset. |
 | `npm run test:contact` | Contact endpoint contract checks. Needs `bash`. |
@@ -193,7 +193,7 @@ Dev and production use different directories on the same host. The API paths dif
 
 Issues and pull requests are welcome for the site: a broken route, a failing check, a clearer comment. Open them against `develop`.
 
-The biography, project write-ups, and client records are personal. A content change should match what is already public on the site.
+The biography, project write-ups, and client records are personal. Change the biography in `content/biography.json`. Other content changes should match what is already public on the site.
 
 Leave `api/contact-secrets.php`, webhook URLs, and portal keys out of commits.
 

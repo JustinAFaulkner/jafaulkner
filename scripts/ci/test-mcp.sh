@@ -178,7 +178,7 @@ else
   pass 'tools are closed and read-only'
 fi
 
-request POST "$tmp/profile.json" 200 'Johnson City' 'get_profile returns the public biography' 'discord'
+request POST "$tmp/profile.json" 200 "Alaska's demanding aviation tourism sector" 'get_profile returns the public biography' 'discord'
 request POST "$tmp/contact.json" 200 'justinaveryfaulkner@gmail.com' 'get_contact returns the public email' 'contact-secrets'
 if ! grep -q 'cannot send a message' "$tmp/body"; then
   fail 'get_contact says it cannot send a message'
@@ -188,8 +188,8 @@ fi
 
 request POST "$tmp/args.json" 200 'This tool does not take arguments.' 'extra arguments are rejected' 'cmd'
 request POST "$tmp/path.json" 200 'Unknown tool.' 'a path is not a tool name' 'contact-secrets'
-request POST "$tmp/note.json" 202 - 'a notification returns no profile text' 'Johnson City'
-request POST "$tmp/resource.json" 200 'Johnson City' 'resources/read returns the biography'
+request POST "$tmp/note.json" 202 - 'a notification returns no profile text' "Alaska's demanding aviation tourism sector"
+request POST "$tmp/resource.json" 200 "Alaska's demanding aviation tourism sector" 'resources/read returns the biography'
 request POST "$tmp/evil.json" 200 'Unknown resource.' 'an unknown resource is not echoed' 'evil.example'
 request POST "$tmp/batch.json" 400 'Batch requests are not supported.' 'batch requests are rejected'
 request POST "$tmp/bad.json" 400 'Parse error.' 'invalid JSON is rejected'
@@ -197,7 +197,7 @@ request POST "$tmp/large.bin" 413 'Request body is too large.' 'oversized body i
 request POST "$tmp/listen.json" 200 'Method not found.' 'a long-lived stream is not opened'
 request POST "$tmp/mismatch.json" 400 'does not match' 'the protocol header must match the body' '' "$tmp/old-header.txt"
 request POST "$tmp/current.json" 200 '"resultType":"complete"' 'the current protocol returns a complete result' '' "$tmp/current-header.txt"
-if ! grep -q 'Johnson City' "$tmp/body"; then
+if ! grep -q "Alaska's demanding aviation tourism sector" "$tmp/body"; then
   fail 'the current protocol still returns the biography'
 else
   pass 'the current protocol still returns the biography'

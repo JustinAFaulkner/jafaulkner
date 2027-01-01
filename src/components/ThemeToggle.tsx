@@ -11,7 +11,7 @@ export function ThemeToggle({ large = false, theme, onToggle }: { large?: boolea
       onClick={onToggle}
       aria-pressed={light}
       aria-label={light ? 'Switch to dark mode' : 'Switch to light mode'}
-      className={`${box} rounded-full flex items-center justify-center text-on-surface-variant hover:bg-surface-container-high hover:text-primary-fixed-dim transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary`}
+      className={`${box} rounded-full flex items-center justify-center text-on-surface-variant hover:bg-surface-container-high hover:text-primary-fixed-dim transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary`}
     >
       <span aria-hidden="true" className={`material-symbols-outlined ${glyph}`}>{light ? 'dark_mode' : 'light_mode'}</span>
     </button>

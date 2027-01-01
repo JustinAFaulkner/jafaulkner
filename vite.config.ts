@@ -1,4 +1,5 @@
 import { defineConfig, type Plugin } from 'vite'
+import tailwindcss from '@tailwindcss/vite'
 import react from '@vitejs/plugin-react'
 import { heroBlueprint } from './src/heroBlueprint.ts'
 
@@ -50,5 +51,9 @@ function inlineCss(): Plugin {
 }
 
 export default defineConfig({
-  plugins: [react(), preloadHero(), inlineCss()],
+  css: {
+    // Keep Vite from walking up to a parent PostCSS/Tailwind 3 config.
+    postcss: {},
+  },
+  plugins: [tailwindcss(), react(), preloadHero(), inlineCss()],
 })
