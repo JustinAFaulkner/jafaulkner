@@ -69,7 +69,7 @@ function portal_db_connect(array $settings): ?PDO
             PDO::ATTR_EMULATE_PREPARES => false,
         ]);
         $pdo->query('SELECT 1 FROM portal_accounts LIMIT 1');
-        $pdo->query('SELECT 1 FROM portal_contracts LIMIT 1');
+        $pdo->query('SELECT accepted_name, accepted_at, accepted_account_id FROM portal_contracts LIMIT 1');
         return $pdo;
     } catch (PDOException) {
         error_log('portal.php: account database is unavailable');

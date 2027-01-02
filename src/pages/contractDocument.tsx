@@ -1,7 +1,7 @@
 import { type FormEvent, type ReactNode, useState } from 'react'
 import { Link } from 'react-router-dom'
 
-export type ContractStatus = 'draft' | 'active' | 'terminated'
+export type ContractStatus = 'draft' | 'ready' | 'active' | 'terminated'
 export type ContractDisplayStatus = ContractStatus | 'ended'
 export type HostingChoice = 'self' | 'provider'
 export type DomainChoice = 'self' | 'managed'
@@ -30,6 +30,9 @@ export type Contract = {
   hosting_cents: number
   domain_cents: number
   hourly_cents: number
+  accepted_name: string | null
+  accepted_at: string | null
+  accepted_account_id: number | null
 }
 
 export type ContractDraft = {
@@ -96,8 +99,24 @@ export function formatIsoDate(value: string): string {
   return new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', year: 'numeric' }).format(date)
 }
 
+export function formatAcceptedAt(value: string): string {
+  const match = /^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2}):(\d{2})$/.exec(value)
+  if (!match) return value
+  const date = new Date(Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3]), Number(match[4]), Number(match[5]), Number(match[6])))
+  return new Intl.DateTimeFormat('en-US', {
+    month: 'short',
+    day: 'numeric',
+    year: 'numeric',
+    hour: 'numeric',
+    minute: '2-digit',
+    timeZone: 'UTC',
+    timeZoneName: 'short',
+  }).format(date)
+}
+
 export function contractStatusLabel(status: ContractDisplayStatus): string {
   if (status === 'draft') return 'Draft'
+  if (status === 'ready') return 'Ready'
   if (status === 'active') return 'Active'
   if (status === 'ended') return 'Ended'
   if (status === 'terminated') return 'Terminated'
@@ -395,25 +414,25 @@ export function ContractDocument({ contract }: { contract: Contract }) {
       <div className="mt-6 grid gap-6 border-t border-outline-variant/40 pt-5 sm:grid-cols-2">
         <div>
           <p className={labelClass}>Provider</p>
-          <div className="mt-8 border-b border-on-surface" />
-          <p className="mt-2 font-body-sm text-body-sm text-on-surface-variant">Signature — {contract.provider_name}</p>
-          <div className="mt-6 border-b border-outline-variant/60" />
-          <p className="mt-2 font-body-sm text-body-sm text-on-surface-variant">Printed name</p>
-          <div className="mt-6 border-b border-outline-variant/60" />
-          <p className="mt-2 font-body-sm text-body-sm text-on-surface-variant">Date (effective {contract.effective_date})</p>
+          <p className="mt-3 font-body-sm text-body-sm text-on-surface-variant leading-relaxed">
+            Marking this contract ready on the portal is the Provider sign-off. {contract.provider_name}
+          </p>
         </div>
         <div>
           <p className={labelClass}>Client</p>
-          <div className="mt-8 border-b border-on-surface" />
-          <p className="mt-2 font-body-sm text-body-sm text-on-surface-variant">Signature — {clientSign}</p>
-          <div className="mt-6 border-b border-outline-variant/60" />
-          <p className="mt-2 font-body-sm text-body-sm text-on-surface-variant">Printed name</p>
-          <div className="mt-6 border-b border-outline-variant/60" />
-          <p className="mt-2 font-body-sm text-body-sm text-on-surface-variant">Date (effective {contract.effective_date})</p>
+          <p className="mt-3 font-body-sm text-body-sm text-on-surface-variant leading-relaxed">
+            Electronic acceptance on the portal is the signing method. The Client types their name and checks the acceptance box. The typed name and checkbox are the Client&apos;s signature. {clientSign}
+          </p>
+          {contract.accepted_name && (
+            <p className="mt-3 font-body-sm text-body-sm text-on-surface">
+              Accepted by {contract.accepted_name}
+              {contract.accepted_at ? ` on ${formatAcceptedAt(contract.accepted_at)}` : ''}
+            </p>
+          )}
         </div>
       </div>
       <p className="mt-5 text-center font-body-sm text-body-sm text-on-surface-variant">
-        By signing, each party confirms they have read this Agreement, selected the checked preferences above, and agree to its terms.
+        By signing, each party confirms they have read this Agreement, selected the checked preferences above, and agree to its terms. Electronic acceptance on the portal is the signing method. The Client&apos;s typed name and checkbox are the Client&apos;s signature.
       </p>
     </article>
   )
@@ -590,6 +609,54 @@ export function ContractForm({
       </div>
       <button type="submit" disabled={saving} className={`${buttonClass} self-start`}>
         {saving ? 'Saving...' : submitLabel}
+      </button>
+    </form>
+  )
+}
+
+export function ContractAcceptForm({
+  saving,
+  error,
+  onAccept,
+}: {
+  saving: boolean
+  error: string | null
+  onAccept: (name: string) => Promise<void>
+}) {
+  const [name, setName] = useState('')
+  const [accepted, setAccepted] = useState(false)
+  const [formError, setFormError] = useState<string | null>(null)
+
+  async function submit(event: FormEvent) {
+    event.preventDefault()
+    if (saving) return
+    setFormError(null)
+    const typed = name.trim()
+    if (!typed) {
+      setFormError('Type your name to accept this contract.')
+      return
+    }
+    if (!accepted) {
+      setFormError('Check the box to accept this contract.')
+      return
+    }
+    await onAccept(typed)
+  }
+
+  return (
+    <form className="border border-outline-variant/40 rounded p-space-sm flex flex-col gap-space-sm print:hidden" onSubmit={(event) => void submit(event)}>
+      {(formError ?? error) && <p className="font-body-sm text-body-sm text-on-surface-variant" role="alert">{formError ?? error}</p>}
+      <p className="font-body-sm text-body-sm text-on-surface-variant">Electronic acceptance on the portal is the signing method. Type your name and check the box. That typed name and checkbox are your signature.</p>
+      <div className="flex flex-col gap-1">
+        <label className={labelClass} htmlFor="contract-accept-name">Typed name</label>
+        <input id="contract-accept-name" required value={name} onChange={(event) => setName(event.target.value)} maxLength={120} autoComplete="name" className={fieldClass} />
+      </div>
+      <label className="flex items-start gap-2 font-body-sm text-body-sm text-on-surface">
+        <input type="checkbox" checked={accepted} onChange={(event) => setAccepted(event.target.checked)} />
+        I accept this agreement. My typed name and this checkbox are my signature.
+      </label>
+      <button type="submit" disabled={saving} className={`${buttonClass} self-start`}>
+        {saving ? 'Saving...' : 'Accept contract'}
       </button>
     </form>
   )

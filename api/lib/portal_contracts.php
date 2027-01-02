@@ -76,7 +76,7 @@ function portal_rate_cents(mixed $amount): ?int
 function portal_contract_display_status(array $row, ?string $today = null): string
 {
     $status = $row['status'] ?? '';
-    if ($status === 'draft' || $status === 'terminated') {
+    if ($status === 'draft' || $status === 'ready' || $status === 'terminated') {
         return $status;
     }
     if ($status !== 'active') {
@@ -177,7 +177,18 @@ function portal_contract_invoice_lines(array $contract): array
 
 function portal_contract_select_sql(): string
 {
-    return 'SELECT id, account_id, template_id, status, company_name, contact_name, contact_email, provider_name, provider_email, effective_date, end_date, governing_law, hosting, domain_choice, project_payment, refresh_cents, hosting_cents, domain_cents, hourly_cents FROM portal_contracts';
+    return 'SELECT id, account_id, template_id, status, company_name, contact_name, contact_email, provider_name, provider_email, effective_date, end_date, governing_law, hosting, domain_choice, project_payment, refresh_cents, hosting_cents, domain_cents, hourly_cents, accepted_name, accepted_at, accepted_account_id FROM portal_contracts';
+}
+
+function portal_contract_datetime(mixed $value): ?string
+{
+    if ($value === null || $value === '') {
+        return null;
+    }
+    if (!is_string($value) || preg_match('/^\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}:\d{2}$/', $value) !== 1) {
+        return null;
+    }
+    return str_replace('T', ' ', $value);
 }
 
 function portal_contract_row(array $row): ?array
@@ -201,9 +212,16 @@ function portal_contract_row(array $row): ?array
     $hostingCents = portal_rate_cents(isset($row['hosting_cents']) ? (int) $row['hosting_cents'] : null);
     $domainCents = portal_rate_cents(isset($row['domain_cents']) ? (int) $row['domain_cents'] : null);
     $hourly = portal_rate_cents(isset($row['hourly_cents']) ? (int) $row['hourly_cents'] : null);
+    $acceptedName = ($row['accepted_name'] ?? null) === null || ($row['accepted_name'] ?? '') === ''
+        ? null
+        : portal_line($row['accepted_name'], 120);
+    $acceptedAt = portal_contract_datetime($row['accepted_at'] ?? null);
+    $acceptedAccount = ($row['accepted_account_id'] ?? null) === null || ($row['accepted_account_id'] ?? '') === ''
+        ? null
+        : portal_account_id($row['accepted_account_id']);
     if (
         $id === null || $accountId === null || !is_string($templateId) || portal_contract_template($templateId) === null
-        || ($status !== 'draft' && $status !== 'active' && $status !== 'terminated')
+        || ($status !== 'draft' && $status !== 'ready' && $status !== 'active' && $status !== 'terminated')
         || $company === null || $contact === null || $contactEmail === null
         || $provider === null || $providerEmail === null
         || $effective === null || $end === null || $law === null
@@ -211,6 +229,9 @@ function portal_contract_row(array $row): ?array
         || ($domain !== 'self' && $domain !== 'managed')
         || ($payment !== 'upfront' && $payment !== 'on_delivery' && $payment !== 'split')
         || $refresh === null || $hostingCents === null || $domainCents === null || $hourly === null
+        || (($row['accepted_name'] ?? null) !== null && ($row['accepted_name'] ?? '') !== '' && $acceptedName === null)
+        || (($row['accepted_at'] ?? null) !== null && ($row['accepted_at'] ?? '') !== '' && $acceptedAt === null)
+        || (($row['accepted_account_id'] ?? null) !== null && ($row['accepted_account_id'] ?? '') !== '' && $acceptedAccount === null)
     ) {
         return null;
     }
@@ -234,6 +255,9 @@ function portal_contract_row(array $row): ?array
         'hosting_cents' => $hostingCents,
         'domain_cents' => $domainCents,
         'hourly_cents' => $hourly,
+        'accepted_name' => $acceptedName,
+        'accepted_at' => $acceptedAt,
+        'accepted_account_id' => $acceptedAccount,
     ];
 }
 
@@ -511,7 +535,7 @@ function portal_update_contract(array $config): never
         portal_json(404, ['error' => 'Not found']);
     }
     if ($current['status'] !== 'draft') {
-        portal_json(409, ['error' => 'An active contract cannot be modified. Terminate it and start a new one.']);
+        portal_json(409, ['error' => 'A contract that is no longer a draft cannot be modified. Terminate an active contract and start a new one.']);
     }
     $account = portal_account_by_id($config, $current['account_id']);
     if ($account === null) {
@@ -557,7 +581,7 @@ function portal_update_contract(array $config): never
     portal_json(200, ['ok' => true, 'contract' => portal_contract_view($contract)]);
 }
 
-function portal_activate_contract(array $config): never
+function portal_ready_contract(array $config): never
 {
     portal_require_admin($config);
     $id = portal_contract_id(portal_body()['id'] ?? null);
@@ -569,27 +593,74 @@ function portal_activate_contract(array $config): never
         portal_json(404, ['error' => 'Not found']);
     }
     if ($current['status'] !== 'draft') {
-        portal_json(409, ['error' => 'Only a draft contract can be marked active.']);
+        portal_json(409, ['error' => 'Only a draft contract can be marked ready.']);
     }
     $account = portal_account_by_id($config, $current['account_id']);
     if ($account === null || $account['status'] !== 'active') {
         portal_json(400, ['error' => 'Choose an active account.']);
     }
     if (portal_contract_display_status(['status' => 'active', 'end_date' => $current['end_date']]) !== 'active') {
-        portal_json(400, ['error' => 'The end date has arrived. Choose a later end date before marking this contract active.']);
+        portal_json(400, ['error' => 'The end date has arrived. Choose a later end date before marking this contract ready.']);
     }
     try {
         $statement = portal_db($config)->prepare(
-            "UPDATE portal_contracts SET status = 'active', activated_at = CURRENT_TIMESTAMP WHERE id = ? AND status = 'draft'",
+            "UPDATE portal_contracts SET status = 'ready' WHERE id = ? AND status = 'draft'",
         );
         $statement->execute([$id]);
     } catch (PDOException) {
-        error_log('portal.php: contract activate failed');
+        error_log('portal.php: contract ready failed');
         portal_json(503, ['error' => 'The client portal database is not available right now.']);
     }
     $contract = portal_contract_by_id($config, $id);
     if ($contract === null) {
         portal_json(404, ['error' => 'Not found']);
+    }
+    portal_json(200, ['ok' => true, 'contract' => portal_contract_view($contract)]);
+}
+
+function portal_accept_contract(array $config, array $actor): never
+{
+    if (($actor['role'] ?? '') !== 'client') {
+        portal_json(403, ['error' => 'Forbidden']);
+    }
+    $account = portal_active_account_for_email($config, $actor['email'] ?? '');
+    if ($account === null) {
+        portal_json(401, ['error' => 'Sign in required']);
+    }
+    $body = portal_body();
+    $id = portal_contract_id($body['id'] ?? null);
+    if ($id === null) {
+        portal_json(400, ['error' => 'Choose a contract.']);
+    }
+    $name = portal_line($body['name'] ?? null, 120);
+    if ($name === null) {
+        portal_json(400, ['error' => 'Type your name to accept this contract.']);
+    }
+    if (($body['accepted'] ?? null) !== true) {
+        portal_json(400, ['error' => 'Check the box to accept this contract.']);
+    }
+    $current = portal_contract_by_id($config, $id);
+    if ($current === null || $current['account_id'] !== $account['id'] || $current['status'] === 'draft') {
+        portal_json(404, ['error' => 'Not found']);
+    }
+    if ($current['status'] !== 'ready') {
+        portal_json(409, ['error' => 'Only a ready contract can be accepted.']);
+    }
+    if (portal_contract_display_status(['status' => 'active', 'end_date' => $current['end_date']]) !== 'active') {
+        portal_json(400, ['error' => 'The end date has arrived. This contract can no longer be accepted.']);
+    }
+    try {
+        $statement = portal_db($config)->prepare(
+            "UPDATE portal_contracts SET status = 'active', activated_at = CURRENT_TIMESTAMP, accepted_name = ?, accepted_at = CURRENT_TIMESTAMP, accepted_account_id = ? WHERE id = ? AND account_id = ? AND status = 'ready'",
+        );
+        $statement->execute([$name, $account['id'], $id, $account['id']]);
+    } catch (PDOException) {
+        error_log('portal.php: contract accept failed');
+        portal_json(503, ['error' => 'The client portal database is not available right now.']);
+    }
+    $contract = portal_contract_by_id($config, $id);
+    if ($contract === null || $contract['status'] !== 'active') {
+        portal_json(409, ['error' => 'Only a ready contract can be accepted.']);
     }
     portal_json(200, ['ok' => true, 'contract' => portal_contract_view($contract)]);
 }

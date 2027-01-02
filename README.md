@@ -43,6 +43,7 @@ The browser app is Vite and React. Apache serves the built files and sends unkno
 | `api/portal.php` | Client portal. Company accounts live in MySQL or MariaDB. Stripe holds the invoices. Resend sends the sign-in mail. |
 | `api/schema/accounts.sql` | Account table. Apply it by hand. Deploy does not upload `api/schema/`. |
 | `api/schema/contracts.sql` | Contract table. Apply it after the account table. |
+| `api/schema/contracts-acceptance.sql` | Adds ready status and acceptance columns to an existing contract table. |
 | `api/mcp.php` | Read-only profile server. |
 | `api/contact-secrets.example.php` | Key names the live API expects. |
 | `e2e/` | Playwright route checks. |
@@ -80,7 +81,7 @@ The script reads `DISCORD_WEBHOOK_URL` from the path in `CONTACT_SECRETS_FILE`. 
 
 ### Client portal
 
-`/portal` emails a sign-in link, then lists contracts and Stripe invoices for that company. A client signs in with the active account's main contact email. The admin address can manage company accounts from a compact table, open a company page with that company's contracts and last 5 invoices, start a contract from the website redesign agreement, create an invoice for an active account, add line items from that customer's active contract, copy an invoice into a new draft, and read Resend usage. A customer may have more than one contract. A contract stays a draft until the admin marks it active. An active contract cannot be edited; terminate it and start a new one. If the end date has arrived, the contract is not shown as active. Clients open a contract as a printable page. Inactive accounts cannot sign in, including to contracts. Creating an account creates the Stripe customer. An invoice no longer creates a customer from a new email. A contact email or invoice email cannot match another account's contact email or invoice email. The same account may use one address for both. Card numbers stay on Stripe.
+`/portal` emails a sign-in link, then lists contracts and Stripe invoices for that company. A client signs in with the active account's main contact email. The admin address can manage company accounts from a compact table, open a company page with that company's contracts and last 5 invoices, start a contract from the website redesign agreement, create an invoice for an active account, add line items from that customer's active contract, copy an invoice into a new draft, and read Resend usage. A customer may have more than one contract. A contract stays a draft until the admin marks it ready. That mark is the admin sign-off, and the signed-in customer can then see the contract. The customer accepts on the portal with a typed name and a checkbox. Acceptance stores the name, time, and accepting account, makes the contract active, and locks it. An active contract cannot be edited; terminate it and start a new one. If the end date has arrived, the contract is not shown as active. Clients cannot see drafts. Clients open a contract as a printable page. Inactive accounts cannot sign in, including to contracts. Creating an account creates the Stripe customer. An invoice no longer creates a customer from a new email. A contact email or invoice email cannot match another account's contact email or invoice email. The same account may use one address for both. Card numbers stay on Stripe.
 
 If the account database is missing or unreachable, or the contracts table is missing, the portal returns 503 and does not fall back to files or Stripe-only accounts.
 
@@ -93,12 +94,13 @@ If the account database is missing or unreachable, or the contracts table is mis
 | `session` | GET | The current cookie, or `{ "authenticated": false }`. |
 | `logout` | POST | Clears the session. |
 | `invoices` | GET | A signed-in client or the admin. Inactive accounts are omitted. |
-| `contract` | GET | `id` returns one contract. A client sees a non-draft contract on their active account. The admin may read any contract, including after inactivation. `invoice` still streams a legacy contract PDF for an invoice the session can see. |
+| `contract` | GET | `id` returns one contract. A client sees a ready, active, ended, or terminated contract on their active account. Drafts stay hidden. The admin may read any contract, including after inactivation. `invoice` still streams a legacy contract PDF for an invoice the session can see. |
 | `contract` | POST | Admin. Creates a draft contract from a template. |
-| `contracts` | GET | A signed-in client lists their non-draft contracts. Admin lists every contract for `account`. |
+| `contracts` | GET | A signed-in client lists their contracts except drafts. Admin lists every contract for `account`. |
 | `templates` | GET | Admin. Lists contract templates. |
 | `contract-update` | POST | Admin. Edits a draft contract. |
-| `contract-on` | POST | Admin. Marks a draft contract active. |
+| `contract-on` | POST | Admin. Marks a draft contract ready. That mark is the admin sign-off. |
+| `contract-accept` | POST | A signed-in client. Accepts a ready contract with a typed name and checkbox. Acceptance makes the contract active. |
 | `contract-off` | POST | Admin. Terminates an active contract. |
 | `invoice` | POST | Admin. Creates a Stripe invoice for an existing active account. |
 | `invoice-lines` | GET | Admin. Suggested line items from an active account's currently active contract. `account` is the account id. |
@@ -118,7 +120,7 @@ php -r "echo base64_encode(random_bytes(32)), PHP_EOL;"
 
 Run that twice per environment. Dev and production use different keys. `PORTAL_STATE_DIR` and `PORTAL_CONTRACTS_DIR` are absolute paths outside the document root. PHP must be able to write the state directory.
 
-Create a MySQL or MariaDB database for each environment, apply [`api/schema/accounts.sql`](api/schema/accounts.sql) and then [`api/schema/contracts.sql`](api/schema/contracts.sql), and put the `PORTAL_DB_*` values in that environment's `contact-secrets.php`. PHP needs `pdo_mysql`. Leave `PORTAL_DB_PORT` empty to use 3306.
+Create a MySQL or MariaDB database for each environment, apply [`api/schema/accounts.sql`](api/schema/accounts.sql) and then [`api/schema/contracts.sql`](api/schema/contracts.sql), and put the `PORTAL_DB_*` values in that environment's `contact-secrets.php`. If `portal_contracts` already exists from an earlier schema, apply [`api/schema/contracts-acceptance.sql`](api/schema/contracts-acceptance.sql) once instead of re-applying `contracts.sql`. PHP needs `pdo_mysql`. Leave `PORTAL_DB_PORT` empty to use 3306.
 
 ### Profile server
 

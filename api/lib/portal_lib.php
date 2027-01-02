@@ -97,7 +97,13 @@ function portal_main(string $apiDir): never
             if ($method !== 'POST') {
                 portal_json(405, ['error' => 'Method not allowed']);
             }
-            portal_activate_contract($config);
+            portal_ready_contract($config);
+        case 'contract-accept':
+            if ($method !== 'POST') {
+                portal_json(405, ['error' => 'Method not allowed']);
+            }
+            $actor = portal_require_actor($config);
+            portal_accept_contract($config, $actor);
         case 'contract-off':
             if ($method !== 'POST') {
                 portal_json(405, ['error' => 'Method not allowed']);

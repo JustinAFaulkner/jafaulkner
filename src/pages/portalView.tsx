@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import {
+  ContractAcceptForm,
   ContractDocument,
   ContractForm,
   ContractPrintBar,
@@ -1056,7 +1057,7 @@ export function NewContractPage({
     <div className="flex flex-col gap-space-md max-w-3xl">
       <Link to={`${basePath}/accounts/${account.id}`} className={ghostClass}>Back to {account.company_name}</Link>
       <h2 className="font-headline-sm text-headline-sm text-on-surface">New contract</h2>
-      <p className="font-body-sm text-body-sm text-on-surface-variant">Starts from the website redesign agreement. The contract stays a draft until you mark it active. Company name, contact name, and contact email are filled from the customer record.</p>
+      <p className="font-body-sm text-body-sm text-on-surface-variant">Starts from the website redesign agreement. The contract stays a draft until you mark it ready. Company name, contact name, and contact email are filled from the customer record.</p>
       {account.status !== 'active' && (
         <p className="font-body-sm text-body-sm text-on-surface-variant" role="alert">Only an active account can receive a new contract.</p>
       )}
@@ -1084,7 +1085,8 @@ export function ContractManagePage({
   basePath,
   client = false,
   onSave,
-  onActivate,
+  onReady,
+  onAccept,
   onTerminate,
 }: {
   account: Account | null
@@ -1096,7 +1098,8 @@ export function ContractManagePage({
   basePath: string
   client?: boolean
   onSave?: (id: number, draft: ContractDraft) => Promise<boolean>
-  onActivate?: (id: number) => Promise<boolean>
+  onReady?: (id: number) => Promise<boolean>
+  onAccept?: (id: number, name: string) => Promise<boolean>
   onTerminate?: (id: number) => Promise<boolean>
 }) {
   const [draft, setDraft] = useState<ContractDraft | null>(null)
@@ -1134,7 +1137,7 @@ export function ContractManagePage({
       {editable ? (
         <>
           <h2 className="font-headline-sm text-headline-sm text-on-surface print:hidden">Edit draft contract</h2>
-          <p className="font-body-sm text-body-sm text-on-surface-variant print:hidden">Draft contracts can be edited before activation. Once active, terminate this contract and start a new one.</p>
+          <p className="font-body-sm text-body-sm text-on-surface-variant print:hidden">Draft contracts can be edited before they are marked ready. Marking a draft ready is the admin sign-off.</p>
           <div className="print:hidden">
             <ContractForm
               draft={draft}
@@ -1147,9 +1150,9 @@ export function ContractManagePage({
               }}
             />
           </div>
-          {onActivate && (
-            <button type="button" disabled={saving} className={`${buttonClass} self-start print:hidden`} onClick={() => void onActivate(contract.id)}>
-              Mark active
+          {onReady && (
+            <button type="button" disabled={saving} className={`${buttonClass} self-start print:hidden`} onClick={() => void onReady(contract.id)}>
+              Mark ready
             </button>
           )}
           <div className="hidden print:block">
@@ -1163,8 +1166,20 @@ export function ContractManagePage({
               Terminate
             </button>
           )}
-          {!client && contract.status !== 'draft' && (
+          {!client && contract.status === 'ready' && (
+            <p className="font-body-sm text-body-sm text-on-surface-variant print:hidden">This contract is ready for the customer to accept. Acceptance makes it active and locks it.</p>
+          )}
+          {!client && contract.status !== 'draft' && contract.status !== 'ready' && (
             <p className="font-body-sm text-body-sm text-on-surface-variant print:hidden">Once active, a contract cannot be modified. Terminate it and start a new one.</p>
+          )}
+          {client && contract.status === 'ready' && onAccept && (
+            <ContractAcceptForm
+              saving={saving}
+              error={error}
+              onAccept={async (name) => {
+                await onAccept(contract.id, name)
+              }}
+            />
           )}
           <ContractDocument contract={contract} />
         </>
