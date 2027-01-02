@@ -526,6 +526,12 @@ else
   fail 'admin account list shows an unpaid balance'
   cat "$tmp/body" >&2 || true
 fi
+if grep -q 'starting_after=in_p09i099' "$fixture"; then
+  pass 'admin unpaid balances page past the first 1,000 open invoices'
+else
+  fail 'admin unpaid balances page past the first 1,000 open invoices'
+  cat "$fixture" >&2 || true
+fi
 
 : > "$fixture"
 call POST "$tmp/account-taken.json" 'action=account' "$tmp/admin.headers"

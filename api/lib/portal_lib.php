@@ -1300,6 +1300,34 @@ function portal_ci_exchange(string $method, string $url, ?string $body): array
     if (preg_match('#^/v1/customers/(cus_[A-Za-z0-9]+)$#', $path, $matches) === 1 && $method === 'POST') {
         return [200, json_encode(['id' => $matches[1], 'email' => 'updated@example.com', 'name' => 'Updated'])];
     }
+    if ($path === '/v1/invoices' && $method === 'GET' && ($query['status'] ?? '') === 'open') {
+        $startingAfter = is_string($query['starting_after'] ?? null) ? $query['starting_after'] : '';
+        $page = 0;
+        if ($startingAfter !== '') {
+            if (preg_match('/^in_p([0-9]{2})i099$/', $startingAfter, $matches) !== 1) {
+                return [500, '{"error":{"type":"fixture_miss"}}'];
+            }
+            $page = ((int) $matches[1]) + 1;
+        }
+        if ($page < 10) {
+            $rows = [];
+            for ($i = 0; $i < 100; $i++) {
+                $rows[] = [
+                    'id' => sprintf('in_p%02di%03d', $page, $i),
+                    'status' => 'open',
+                    'amount_due' => 1000,
+                    'customer' => sprintf('cus_fill%02d%03d', $page, $i),
+                ];
+            }
+            return [200, json_encode(['data' => $rows, 'has_more' => true])];
+        }
+        return [200, json_encode(['data' => [[
+            'id' => 'in_123',
+            'status' => 'open',
+            'amount_due' => 150000,
+            'customer' => 'cus_client',
+        ]], 'has_more' => false])];
+    }
     if ($path === '/v1/invoices' && $method === 'GET') {
         if ($customer === 'cus_other') {
             return [200, '{"data":[],"has_more":false}'];

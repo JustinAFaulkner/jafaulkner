@@ -281,7 +281,8 @@ function portal_unpaid_customers(array $config): ?array
 {
     $unpaid = [];
     $startingAfter = null;
-    for ($page = 0; $page < 10; $page++) {
+    $seen = [];
+    while (true) {
         $path = '/v1/invoices?status=open&limit=100';
         if (is_string($startingAfter)) {
             $path .= '&starting_after=' . rawurlencode($startingAfter);
@@ -306,12 +307,15 @@ function portal_unpaid_customers(array $config): ?array
                 $unpaid[$customerId] = true;
             }
         }
-        if (empty($data['has_more']) || $lastId === null) {
+        if (empty($data['has_more'])) {
             return $unpaid;
         }
+        if ($lastId === null || isset($seen[$lastId])) {
+            return null;
+        }
+        $seen[$lastId] = true;
         $startingAfter = $lastId;
     }
-    return $unpaid;
 }
 
 function portal_accounts_public(array $rows, array $unpaidCustomers): array
