@@ -10,6 +10,7 @@ import {
   NewCustomerForm,
   NewInvoiceForm,
   PortalShell,
+  accountBalance,
   adminViewFromPath,
   clientViewFromPath,
   type Account,
@@ -49,6 +50,7 @@ const seedAccounts: Account[] = [
     contact_email: 'avery@northwind.example',
     invoice_email: 'billing@northwind.example',
     status: 'active',
+    balance: 'unpaid',
   },
   {
     id: 2,
@@ -57,6 +59,7 @@ const seedAccounts: Account[] = [
     contact_email: 'riley@harbor.example',
     invoice_email: 'riley@harbor.example',
     status: 'inactive',
+    balance: 'paid',
   },
 ]
 
@@ -97,8 +100,11 @@ function previewContract(partial: Partial<Contract> & Pick<Contract, 'id' | 'acc
   }
 }
 
+const previewNow = Math.floor(Date.now() / 1000)
+
 const seedInvoices: Record<number, Invoice[]> = {
   1: [
+    previewInvoice({ id: 'in_preview7', number: 'INV-1052', status: 'open', total: 75000, customer_name: 'Northwind Studio', created: previewNow, due_date: previewNow + 1209600, lines: [{ description: 'Retainer', quantity: 1, amount: 75000 }] }),
     previewInvoice({ id: 'in_preview6', number: 'INV-1048', status: 'open', total: 90000, customer_name: 'Northwind Studio', created: 1796000000, lines: [{ description: 'Homepage refresh', quantity: 1, amount: 90000 }] }),
     previewInvoice({ id: 'in_preview5', number: 'INV-1042', status: 'paid', total: 180000, customer_name: 'Northwind Studio', created: 1793000000 }),
     previewInvoice({ id: 'in_preview4', number: 'INV-1038', status: 'paid', total: 240000, customer_name: 'Northwind Studio', created: 1790000000 }),
@@ -171,6 +177,10 @@ export function PortalPreviewPage({ role }: { role: Role }) {
   const companyInvoices = company ? (invoicesByAccount[company.id] ?? []).slice(0, 5) : []
   const companyContracts = company ? (contractsByAccount[company.id] ?? []) : []
   const clientInvoices = invoicesByAccount[1] ?? []
+  const accountsWithBalance = accounts.map((account) => ({
+    ...account,
+    balance: accountBalance(invoicesByAccount[account.id] ?? []),
+  }))
   const clientContracts = (contractsByAccount[1] ?? []).filter((contract) => contract.status !== 'draft')
   const openContract = useMemo(() => {
     const id = role === 'admin' && adminView.kind === 'contract'
@@ -213,6 +223,7 @@ export function PortalPreviewPage({ role }: { role: Role }) {
       contact_email: draft.contact_email,
       invoice_email: draft.invoice_email || draft.contact_email,
       status: 'active',
+      balance: 'paid',
     }
     setAccounts((current) => [...current, created])
     setInvoicesByAccount((current) => ({ ...current, [created.id]: [] }))
@@ -348,7 +359,7 @@ export function PortalPreviewPage({ role }: { role: Role }) {
       {adminView.kind === 'home' && (
         <AdminHome
           accountEmail="justinaveryfaulkner@gmail.com"
-          accounts={accounts}
+          accounts={accountsWithBalance}
           quota={quota}
           quotaNote={null}
           error={null}

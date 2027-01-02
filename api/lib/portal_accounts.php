@@ -277,14 +277,58 @@ function portal_accounts_rows(array $config, ?string $status): array
     }
 }
 
-function portal_accounts_public(array $rows): array
+function portal_unpaid_customers(array $config): ?array
+{
+    $unpaid = [];
+    $startingAfter = null;
+    $seen = [];
+    while (true) {
+        $path = '/v1/invoices?status=open&limit=100';
+        if (is_string($startingAfter)) {
+            $path .= '&starting_after=' . rawurlencode($startingAfter);
+        }
+        $data = portal_stripe($config, 'GET', $path);
+        if ($data === null) {
+            return null;
+        }
+        $lastId = null;
+        foreach ($data['data'] ?? [] as $invoice) {
+            if (!is_array($invoice)) {
+                continue;
+            }
+            $id = $invoice['id'] ?? '';
+            if (is_string($id) && preg_match('/^in_[A-Za-z0-9]+$/', $id) === 1) {
+                $lastId = $id;
+            }
+            $customerId = portal_customer_id($invoice['customer'] ?? null);
+            $due = $invoice['amount_due'] ?? 0;
+            $amountDue = is_int($due) ? $due : (int) $due;
+            if ($customerId !== null && $amountDue > 0) {
+                $unpaid[$customerId] = true;
+            }
+        }
+        if (empty($data['has_more'])) {
+            return $unpaid;
+        }
+        if ($lastId === null || isset($seen[$lastId])) {
+            return null;
+        }
+        $seen[$lastId] = true;
+        $startingAfter = $lastId;
+    }
+}
+
+function portal_accounts_public(array $rows, array $unpaidCustomers): array
 {
     $views = [];
     foreach ($rows as $row) {
         $view = portal_account_view($row);
-        if ($view !== null) {
-            $views[] = $view;
+        if ($view === null) {
+            continue;
         }
+        $customer = portal_customer_id($row['stripe_customer_id'] ?? null);
+        $view['balance'] = ($customer !== null && isset($unpaidCustomers[$customer])) ? 'unpaid' : 'paid';
+        $views[] = $view;
     }
     return $views;
 }
@@ -306,10 +350,14 @@ function portal_list_accounts(array $config): never
         portal_json(400, ['error' => 'Status must be active, inactive, or all.']);
     }
     $rows = portal_accounts_rows($config, $status === 'all' ? null : $status);
+    $unpaidCustomers = portal_unpaid_customers($config);
+    if ($unpaidCustomers === null) {
+        portal_json(502, ['error' => 'Invoices are unavailable right now.']);
+    }
     portal_json(200, [
         'ok' => true,
         'status' => $status,
-        'accounts' => portal_accounts_public($rows),
+        'accounts' => portal_accounts_public($rows, $unpaidCustomers),
     ]);
 }
 

@@ -1013,6 +1013,30 @@
   color: color-mix(in srgb, var(--signal) 58%, #1a1428);
 }
 
+.portal-line-status-icon {
+  display: block;
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
+}
+
+.portal-line-status-ok {
+  color: #0bda51;
+}
+
+:root[data-theme='light'] .portal-line-status-ok {
+  color: color-mix(in srgb, #0bda51 58%, #1a1428);
+}
+
+.portal-line-status-overdue {
+  color: #ff4f5e;
+  font-weight: 700;
+}
+
+:root[data-theme='light'] .portal-line-status-overdue {
+  color: #b42318;
+}
+
 .cog-grid {
   stroke: var(--chart-grid);
   opacity: var(--chart-grid-opacity);
