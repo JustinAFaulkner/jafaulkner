@@ -80,7 +80,7 @@ The script reads `DISCORD_WEBHOOK_URL` from the path in `CONTACT_SECRETS_FILE`. 
 
 ### Client portal
 
-`/portal` emails a sign-in link, then lists contracts and Stripe invoices for that company. A client signs in with the active account's main contact email. The admin address can manage company accounts from a compact table, open a company page with that company's contracts and last 5 invoices, start a contract from the website redesign agreement, create an invoice for an active account, and read Resend usage. A customer may have more than one contract. A contract stays a draft until the admin marks it active. An active contract cannot be edited; terminate it and start a new one. If the end date has arrived, the contract is not shown as active. Clients open a contract as a printable page. Inactive accounts cannot sign in, including to contracts. Creating an account creates the Stripe customer. An invoice no longer creates a customer from a new email. A contact email or invoice email cannot match another account's contact email or invoice email. The same account may use one address for both. Card numbers stay on Stripe.
+`/portal` emails a sign-in link, then lists contracts and Stripe invoices for that company. A client signs in with the active account's main contact email. The admin address can manage company accounts from a compact table, open a company page with that company's contracts and last 5 invoices, start a contract from the website redesign agreement, create an invoice for an active account, add line items from that customer's active contract, copy an invoice into a new draft, and read Resend usage. A customer may have more than one contract. A contract stays a draft until the admin marks it active. An active contract cannot be edited; terminate it and start a new one. If the end date has arrived, the contract is not shown as active. Clients open a contract as a printable page. Inactive accounts cannot sign in, including to contracts. Creating an account creates the Stripe customer. An invoice no longer creates a customer from a new email. A contact email or invoice email cannot match another account's contact email or invoice email. The same account may use one address for both. Card numbers stay on Stripe.
 
 If the account database is missing or unreachable, or the contracts table is missing, the portal returns 503 and does not fall back to files or Stripe-only accounts.
 
@@ -101,6 +101,7 @@ If the account database is missing or unreachable, or the contracts table is mis
 | `contract-on` | POST | Admin. Marks a draft contract active. |
 | `contract-off` | POST | Admin. Terminates an active contract. |
 | `invoice` | POST | Admin. Creates a Stripe invoice for an existing active account. |
+| `invoice-lines` | GET | Admin. Suggested line items from an active account's currently active contract. `account` is the account id. |
 | `usage` | GET | Admin. Resend sending totals. |
 | `accounts` | GET | Admin. Lists accounts. `status` is `active` (default), `inactive`, or `all`. |
 | `account` | GET | Admin. One account, its contracts, and its last 5 invoices. `id` is the account id. |

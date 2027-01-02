@@ -18,6 +18,7 @@ export type InvoiceLine = {
   description: string
   quantity: number
   amount: number
+  unit_amount?: number
 }
 
 export type Invoice = {
@@ -29,6 +30,8 @@ export type Invoice = {
   amount_due: number
   due_date: number | null
   created: number
+  days_until_due?: number
+  memo?: string
   hosted_url: string | null
   pdf_url: string | null
   customer_name: string | null
@@ -83,7 +86,7 @@ export type AdminView =
   | { kind: 'home' }
   | { kind: 'new-customer' }
   | { kind: 'company'; id: number }
-  | { kind: 'new-invoice'; accountId: number | null }
+  | { kind: 'new-invoice'; accountId: number | null; copyId: string | null }
   | { kind: 'new-contract'; accountId: number }
   | { kind: 'contract'; accountId: number; contractId: number }
   | { kind: 'print-contracts'; accountId: number }
@@ -95,6 +98,13 @@ export type ClientView =
 type DraftLine = {
   description: string
   quantity: string
+  amount: string
+}
+
+export type ContractInvoiceLine = {
+  key: string
+  description: string
+  quantity: number
   amount: string
 }
 
@@ -189,8 +199,14 @@ export function adminViewFromPath(pathname: string, base: string, search = ''): 
   const rest = pathname.startsWith(base) ? pathname.slice(base.length).replace(/\/+$/, '') : ''
   if (rest === '/accounts/new') return { kind: 'new-customer' }
   if (rest === '/invoices/new') {
-    const accountId = Number(new URLSearchParams(search.startsWith('?') ? search.slice(1) : search).get('account'))
-    return { kind: 'new-invoice', accountId: Number.isInteger(accountId) && accountId > 0 ? accountId : null }
+    const params = new URLSearchParams(search.startsWith('?') ? search.slice(1) : search)
+    const accountId = Number(params.get('account'))
+    const copyId = params.get('copy') ?? ''
+    return {
+      kind: 'new-invoice',
+      accountId: Number.isInteger(accountId) && accountId > 0 ? accountId : null,
+      copyId: /^in_[A-Za-z0-9]+$/.test(copyId) ? copyId : null,
+    }
   }
   const printMatch = /^\/accounts\/([1-9][0-9]{0,9})\/contracts\/print$/.exec(rest)
   if (printMatch) return { kind: 'print-contracts', accountId: Number(printMatch[1]) }
@@ -376,7 +392,45 @@ function InvoiceLinks({ invoice, role }: { invoice: Invoice; role: Role }) {
   )
 }
 
-function InvoiceTable({ invoices, role, showCompany = role === 'admin' }: { invoices: Invoice[]; role: Role; showCompany?: boolean }) {
+function invoiceCopyId(id: string): boolean {
+  return /^in_[A-Za-z0-9]+$/.test(id)
+}
+
+function dollarsFromCents(cents: number): string {
+  return (cents / 100).toFixed(2)
+}
+
+function unitCents(line: InvoiceLine): number | null {
+  if (typeof line.unit_amount === 'number' && Number.isInteger(line.unit_amount)) return line.unit_amount
+  const quantity = line.quantity > 0 ? line.quantity : 1
+  if (quantity === 1) return line.amount
+  if (line.amount % quantity === 0) return line.amount / quantity
+  return null
+}
+
+function draftLinesFromInvoice(invoice: Invoice): DraftLine[] {
+  const lines = invoice.lines.slice(0, 20).map((line) => {
+    const unit = unitCents(line)
+    return {
+      description: line.description,
+      quantity: String(line.quantity > 0 ? line.quantity : 1),
+      amount: unit === null ? '' : dollarsFromCents(unit),
+    }
+  })
+  return lines.length > 0 ? lines : [emptyLine()]
+}
+
+function InvoiceTable({
+  invoices,
+  role,
+  showCompany = role === 'admin',
+  copyHref,
+}: {
+  invoices: Invoice[]
+  role: Role
+  showCompany?: boolean
+  copyHref?: (invoice: Invoice) => string | null
+}) {
   if (invoices.length === 0) {
     return <p className="font-body-sm text-body-sm text-on-surface-variant">No invoices yet.</p>
   }
@@ -409,7 +463,16 @@ function InvoiceTable({ invoices, role, showCompany = role === 'admin' }: { invo
                 />
               </td>
               <td className="hidden md:table-cell px-2 py-1.5 font-body-sm text-body-sm text-on-surface-variant whitespace-nowrap">{formatDate(invoice.due_date)}</td>
-              <td className="px-2 py-1.5"><InvoiceLinks invoice={invoice} role={role} /></td>
+              <td className="px-2 py-1.5">
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                  <InvoiceLinks invoice={invoice} role={role} />
+                  {copyHref && invoiceCopyId(invoice.id) && copyHref(invoice) && (
+                    <Link to={copyHref(invoice)!} className="font-label-tech text-label-tech text-on-surface-variant hover:text-primary-fixed-dim">
+                      Copy
+                    </Link>
+                  )}
+                </div>
+              </td>
             </tr>
           ))}
         </tbody>
@@ -698,7 +761,12 @@ export function CompanyPage({
         {invoicesError ? (
           <p className="font-body-sm text-body-sm text-on-surface-variant" role="alert">{invoicesError}</p>
         ) : (
-          <InvoiceTable invoices={recent} role="admin" showCompany={false} />
+          <InvoiceTable
+            invoices={recent}
+            role="admin"
+            showCompany={false}
+            copyHref={account.status === 'active' ? (invoice) => `${basePath}/invoices/new?account=${account.id}&copy=${encodeURIComponent(invoice.id)}` : undefined}
+          />
         )}
       </section>
     </div>
@@ -749,13 +817,22 @@ export function NewCustomerForm({
   )
 }
 
+function lineIsEmpty(line: DraftLine): boolean {
+  return line.description.trim() === '' && line.amount.trim() === ''
+}
+
 export function NewInvoiceForm({
   accounts,
   creating,
   error,
   notice,
   initialAccountId,
+  copyInvoice = null,
+  copyMissing = false,
+  contractLines = [],
+  contractLinesLoading = false,
   basePath,
+  onAccountIdChange,
   onCreateInvoice,
 }: {
   accounts: Account[]
@@ -763,7 +840,12 @@ export function NewInvoiceForm({
   error: string | null
   notice: string | null
   initialAccountId: number | null
+  copyInvoice?: Invoice | null
+  copyMissing?: boolean
+  contractLines?: ContractInvoiceLine[]
+  contractLinesLoading?: boolean
   basePath: string
+  onAccountIdChange?: (accountId: number | null) => void
   onCreateInvoice: (draft: InvoiceDraft) => Promise<boolean>
 }) {
   const activeAccounts = accounts.filter((account) => account.status === 'active')
@@ -772,10 +854,38 @@ export function NewInvoiceForm({
   const [days, setDays] = useState('14')
   const [lines, setLines] = useState<DraftLine[]>([emptyLine()])
   const [formError, setFormError] = useState<string | null>(null)
+  const [copiedFrom, setCopiedFrom] = useState<string | null>(null)
 
   useEffect(() => {
     if (initialAccountId) setAccountId(String(initialAccountId))
   }, [initialAccountId])
+
+  useEffect(() => {
+    const selected = Number(accountId)
+    onAccountIdChange?.(Number.isInteger(selected) && selected > 0 ? selected : null)
+  }, [accountId, onAccountIdChange])
+
+  useEffect(() => {
+    if (!copyInvoice) {
+      setCopiedFrom(null)
+      return
+    }
+    if (initialAccountId) setAccountId(String(initialAccountId))
+    setMemo(copyInvoice.memo ?? '')
+    const due = copyInvoice.days_until_due
+    setDays(typeof due === 'number' && due >= 1 && due <= 90 ? String(due) : '14')
+    setLines(draftLinesFromInvoice(copyInvoice))
+    setCopiedFrom(copyInvoice.number ?? 'the source invoice')
+  }, [copyInvoice, initialAccountId])
+
+  function addContractLine(item: ContractInvoiceLine) {
+    setLines((current) => {
+      const next = { description: item.description, quantity: String(item.quantity), amount: item.amount }
+      if (current.length === 1 && lineIsEmpty(current[0])) return [next]
+      if (current.length >= 20) return current
+      return [...current, next]
+    })
+  }
 
   async function submitInvoice(event: FormEvent) {
     event.preventDefault()
@@ -813,13 +923,20 @@ export function NewInvoiceForm({
     setMemo('')
     setDays('14')
     setLines([emptyLine()])
+    setCopiedFrom(null)
   }
+
+  const selectedAccount = Number(accountId)
 
   return (
     <div className="flex flex-col gap-space-md max-w-3xl">
       <Link to={basePath} className={ghostClass}>Back to accounts</Link>
       <h2 className="font-headline-sm text-headline-sm text-on-surface">New invoice</h2>
       <p className="font-body-sm text-body-sm text-on-surface-variant">Stripe emails the account invoice address and hosts the payment page. Only an active account can receive a new invoice.</p>
+      {copiedFrom && (
+        <p className="font-body-sm text-body-sm text-on-surface-variant">Copied from {copiedFrom}. Edit the draft before sending. Nothing is sent until you send the invoice.</p>
+      )}
+      {copyMissing && <p className="font-body-sm text-body-sm text-on-surface-variant" role="alert">That invoice is not available to copy.</p>}
       {(formError ?? error) && <p className="font-body-sm text-body-sm text-on-surface-variant" role="alert">{formError ?? error}</p>}
       {notice && <p className="font-body-sm text-body-sm text-tertiary" role="status">{notice}</p>}
       <form className="border border-outline-variant/40 rounded p-space-sm flex flex-col gap-space-sm" onSubmit={(event) => void submitInvoice(event)}>
@@ -832,6 +949,43 @@ export function NewInvoiceForm({
             ))}
           </select>
         </div>
+        {Number.isInteger(selectedAccount) && selectedAccount > 0 && (
+          <div className="flex flex-col gap-1.5">
+            <span className={labelClass}>From contract</span>
+            {contractLinesLoading ? (
+              <p className="font-body-sm text-body-sm text-on-surface-variant">Loading contract items...</p>
+            ) : contractLines.length === 0 ? (
+              <p className="font-body-sm text-body-sm text-on-surface-variant">No active contract. Add line items below.</p>
+            ) : (
+              <>
+                <p className="font-body-sm text-body-sm text-on-surface-variant">Add items from the active contract. Amounts stay editable. Domain renewal is billed at cost and is not added here.</p>
+                <div className="overflow-x-auto border border-outline-variant/40 rounded">
+                  <table className="w-full text-left">
+                    <tbody>
+                      {contractLines.map((item) => (
+                        <tr key={item.key} className="border-t border-outline-variant/30 first:border-t-0">
+                          <td className="px-2 py-1.5 font-body-sm text-body-sm text-on-surface">{item.description}</td>
+                          <td className="px-2 py-1.5 font-body-sm text-body-sm text-on-surface tabular-nums whitespace-nowrap">${item.amount}</td>
+                          <td className="px-2 py-1.5 text-right">
+                            <button
+                              type="button"
+                              className={ghostClass}
+                              aria-label={`Add ${item.description}`}
+                              onClick={() => addContractLine(item)}
+                              disabled={lines.length >= 20 && !(lines.length === 1 && lineIsEmpty(lines[0]))}
+                            >
+                              Add
+                            </button>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </>
+            )}
+          </div>
+        )}
         <div className="flex flex-col gap-1 max-w-xs">
           <label className={labelClass} htmlFor="invoice-days">Days until due</label>
           <input id="invoice-days" required inputMode="numeric" value={days} onChange={(event) => setDays(event.target.value)} className={fieldClass} />

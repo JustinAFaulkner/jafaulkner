@@ -112,6 +112,11 @@ function portal_main(string $apiDir): never
                 portal_json(403, ['error' => 'Forbidden']);
             }
             portal_create_invoice($config);
+        case 'invoice-lines':
+            if ($method !== 'GET') {
+                portal_json(405, ['error' => 'Method not allowed']);
+            }
+            portal_invoice_lines($config);
         case 'usage':
             if ($method !== 'GET') {
                 portal_json(405, ['error' => 'Method not allowed']);
@@ -358,6 +363,25 @@ function portal_contract(array $config, array $actor): never
     exit;
 }
 
+function portal_invoice_lines(array $config): never
+{
+    portal_require_admin($config);
+    $id = portal_account_id($_GET['account'] ?? null);
+    if ($id === null) {
+        portal_json(400, ['error' => 'Choose an active account.']);
+    }
+    $account = portal_account_by_id($config, $id);
+    if ($account === null || $account['status'] !== 'active') {
+        portal_json(400, ['error' => 'Choose an active account.']);
+    }
+    $contract = portal_current_contract(portal_contracts_for_account($config, $account['id'], true));
+    portal_json(200, [
+        'ok' => true,
+        'contract_id' => is_array($contract) ? $contract['id'] : null,
+        'lines' => is_array($contract) ? portal_contract_invoice_lines($contract) : [],
+    ]);
+}
+
 function portal_create_invoice(array $config): never
 {
     $parsed = portal_invoice_input(portal_body());
@@ -515,15 +539,23 @@ function portal_invoice_view(array $invoice, string $contractsDir, ?string $expe
         $description = portal_line($line['description'] ?? '', 300) ?? 'Line item';
         $quantity = $line['quantity'] ?? 1;
         $amount = $line['amount'] ?? 0;
-        $lines[] = [
+        $quantityValue = is_int($quantity) ? $quantity : (int) $quantity;
+        $amountValue = is_int($amount) ? $amount : (int) $amount;
+        $viewLine = [
             'description' => $description,
-            'quantity' => is_int($quantity) ? $quantity : (int) $quantity,
-            'amount' => is_int($amount) ? $amount : (int) $amount,
+            'quantity' => $quantityValue,
+            'amount' => $amountValue,
         ];
+        $unitAmount = portal_line_unit_amount($line, $quantityValue, $amountValue);
+        if ($unitAmount !== null) {
+            $viewLine['unit_amount'] = $unitAmount;
+        }
+        $lines[] = $viewLine;
         if (count($lines) >= 20) {
             break;
         }
     }
+    $memo = portal_memo(is_string($invoice['description'] ?? null) ? $invoice['description'] : '');
     return [
         'id' => $id,
         'number' => $number,
@@ -533,6 +565,8 @@ function portal_invoice_view(array $invoice, string $contractsDir, ?string $expe
         'amount_due' => is_int($invoice['amount_due'] ?? null) ? $invoice['amount_due'] : (int) ($invoice['amount_due'] ?? 0),
         'due_date' => is_int($invoice['due_date'] ?? null) ? $invoice['due_date'] : null,
         'created' => is_int($invoice['created'] ?? null) ? $invoice['created'] : 0,
+        'days_until_due' => portal_invoice_days($invoice),
+        'memo' => is_string($memo) ? $memo : '',
         'hosted_url' => portal_stripe_url($invoice['hosted_invoice_url'] ?? null),
         'pdf_url' => portal_stripe_url($invoice['invoice_pdf'] ?? null),
         'customer_name' => $name,
@@ -540,6 +574,46 @@ function portal_invoice_view(array $invoice, string $contractsDir, ?string $expe
         'contract' => portal_contract_file($contractsDir, $customerId) !== null,
         'lines_truncated' => !empty($invoice['lines']['has_more']),
     ];
+}
+
+function portal_invoice_days(array $invoice): int
+{
+    $days = $invoice['days_until_due'] ?? null;
+    if (is_int($days) && $days >= 1 && $days <= 90) {
+        return $days;
+    }
+    $due = $invoice['due_date'] ?? null;
+    $created = $invoice['created'] ?? null;
+    if (is_int($due) && is_int($created) && $due > $created) {
+        $computed = (int) round(($due - $created) / 86400);
+        if ($computed < 1) {
+            return 1;
+        }
+        if ($computed > 90) {
+            return 90;
+        }
+        return $computed;
+    }
+    return 14;
+}
+
+function portal_line_unit_amount(array $line, int $quantity, int $amount): ?int
+{
+    $pricing = $line['pricing'] ?? null;
+    if (is_array($pricing) && isset($pricing['unit_amount_decimal']) && is_numeric($pricing['unit_amount_decimal'])) {
+        return (int) round((float) $pricing['unit_amount_decimal']);
+    }
+    $price = $line['price'] ?? null;
+    if (is_array($price) && is_int($price['unit_amount'] ?? null)) {
+        return $price['unit_amount'];
+    }
+    if ($quantity === 1) {
+        return $amount;
+    }
+    if ($quantity > 1 && $amount % $quantity === 0) {
+        return intdiv($amount, $quantity);
+    }
+    return null;
 }
 
 function portal_config(string $apiDir): ?array
@@ -1341,6 +1415,8 @@ function portal_ci_exchange(string $method, string $url, ?string $body): array
             'total' => 150000,
             'due_date' => 1800000000,
             'created' => 1790000000,
+            'days_until_due' => 14,
+            'description' => 'Homepage',
             'hosted_invoice_url' => 'https://invoice.stripe.com/i/acct_ci/test',
             'invoice_pdf' => 'https://pay.stripe.com/invoice/acct_ci/pdf',
             'customer' => [
@@ -1348,11 +1424,29 @@ function portal_ci_exchange(string $method, string $url, ?string $body): array
                 'email' => 'client@example.com',
                 'name' => 'Client',
             ],
-            'lines' => ['data' => [[
-                'description' => 'Homepage refresh',
-                'quantity' => 1,
-                'amount' => 150000,
-            ]]],
+            'lines' => ['data' => [
+                [
+                    'description' => 'Homepage refresh',
+                    'quantity' => 1,
+                    'amount' => 150000,
+                ],
+                [
+                    'description' => 'Even split',
+                    'quantity' => 2,
+                    'amount' => 6000,
+                ],
+                [
+                    'description' => 'Odd split',
+                    'quantity' => 3,
+                    'amount' => 10000,
+                ],
+                [
+                    'description' => 'Priced split',
+                    'quantity' => 3,
+                    'amount' => 9999,
+                    'pricing' => ['unit_amount_decimal' => '3333'],
+                ],
+            ]],
         ]], 'has_more' => false])];
     }
     if ($path === '/v1/invoices' && $method === 'POST') {
