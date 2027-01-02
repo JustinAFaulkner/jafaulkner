@@ -25,7 +25,7 @@ Personal site for Justin Faulkner [jafaulkner.com](https://jafaulkner.com) cover
 | `/stack` | Language and platform expertise. |
 | `/projects` | Independent work and personal projects. |
 | `/contact` | Contact page. |
-| `/portal` | Client portal. Email sign-in, company accounts, invoices, and contract PDFs. |
+| `/portal` | Client portal. Email sign-in, company accounts, invoices, and contracts. |
 
 `npm run dev` also serves `/portal-preview/admin` and `/portal-preview/client`. Those routes are left out of the production build. The admin preview includes the accounts table, company page, new customer, and new invoice.
 
@@ -42,6 +42,7 @@ The browser app is Vite and React. Apache serves the built files and sends unkno
 | `api/contact.php` | Contact form. Posts a Discord embed. |
 | `api/portal.php` | Client portal. Company accounts live in MySQL or MariaDB. Stripe holds the invoices. Resend sends the sign-in mail. |
 | `api/schema/accounts.sql` | Account table. Apply it by hand. Deploy does not upload `api/schema/`. |
+| `api/schema/contracts.sql` | Contract table. Apply it after the account table. |
 | `api/mcp.php` | Read-only profile server. |
 | `api/contact-secrets.example.php` | Key names the live API expects. |
 | `e2e/` | Playwright route checks. |
@@ -79,9 +80,9 @@ The script reads `DISCORD_WEBHOOK_URL` from the path in `CONTACT_SECRETS_FILE`. 
 
 ### Client portal
 
-`/portal` emails a sign-in link, then lists Stripe invoices for that company. A client signs in with the active account's main contact email. The admin address can manage company accounts from a compact table, open a company page with that company's last 5 invoices, create an invoice for an active account, and read Resend usage. Creating an account creates the Stripe customer. An invoice no longer creates a customer from a new email. A contact email or invoice email cannot match another account's contact email or invoice email. The same account may use one address for both. A contract PDF is named with the Stripe customer id and is streamed to a signed-in session that can see that invoice. Card numbers stay on Stripe.
+`/portal` emails a sign-in link, then lists contracts and Stripe invoices for that company. A client signs in with the active account's main contact email. The admin address can manage company accounts from a compact table, open a company page with that company's contracts and last 5 invoices, start a contract from the website redesign agreement, create an invoice for an active account, and read Resend usage. A customer may have more than one contract. A contract stays a draft until the admin marks it active. An active contract cannot be edited; terminate it and start a new one. If the end date has arrived, the contract is not shown as active. Clients open a contract as a printable page. Inactive accounts cannot sign in, including to contracts. Creating an account creates the Stripe customer. An invoice no longer creates a customer from a new email. A contact email or invoice email cannot match another account's contact email or invoice email. The same account may use one address for both. Card numbers stay on Stripe.
 
-If the account database is missing or unreachable, the portal returns 503 and does not fall back to files or Stripe-only accounts.
+If the account database is missing or unreachable, or the contracts table is missing, the portal returns 503 and does not fall back to files or Stripe-only accounts.
 
 `/api/portal.php` takes an `action` query parameter.
 
@@ -92,11 +93,17 @@ If the account database is missing or unreachable, the portal returns 503 and do
 | `session` | GET | The current cookie, or `{ "authenticated": false }`. |
 | `logout` | POST | Clears the session. |
 | `invoices` | GET | A signed-in client or the admin. Inactive accounts are omitted. |
-| `contract` | GET | A signed-in client or the admin, for an invoice they can see. |
+| `contract` | GET | `id` returns one contract. A client sees a non-draft contract on their active account. The admin may read any contract, including after inactivation. `invoice` still streams a legacy contract PDF for an invoice the session can see. |
+| `contract` | POST | Admin. Creates a draft contract from a template. |
+| `contracts` | GET | A signed-in client lists their non-draft contracts. Admin lists every contract for `account`. |
+| `templates` | GET | Admin. Lists contract templates. |
+| `contract-update` | POST | Admin. Edits a draft contract. |
+| `contract-on` | POST | Admin. Marks a draft contract active. |
+| `contract-off` | POST | Admin. Terminates an active contract. |
 | `invoice` | POST | Admin. Creates a Stripe invoice for an existing active account. |
 | `usage` | GET | Admin. Resend sending totals. |
 | `accounts` | GET | Admin. Lists accounts. `status` is `active` (default), `inactive`, or `all`. |
-| `account` | GET | Admin. One account and its last 5 invoices. `id` is the account id. |
+| `account` | GET | Admin. One account, its contracts, and its last 5 invoices. `id` is the account id. |
 | `account` | POST | Admin. Creates a company account and its Stripe customer. |
 | `account-update` | POST | Admin. Edits a company account and keeps Stripe in sync. |
 | `account-off` | POST | Admin. Inactivates an account. |
@@ -110,7 +117,7 @@ php -r "echo base64_encode(random_bytes(32)), PHP_EOL;"
 
 Run that twice per environment. Dev and production use different keys. `PORTAL_STATE_DIR` and `PORTAL_CONTRACTS_DIR` are absolute paths outside the document root. PHP must be able to write the state directory.
 
-Create a MySQL or MariaDB database for each environment, apply [`api/schema/accounts.sql`](api/schema/accounts.sql), and put the `PORTAL_DB_*` values in that environment's `contact-secrets.php`. PHP needs `pdo_mysql`. Leave `PORTAL_DB_PORT` empty to use 3306.
+Create a MySQL or MariaDB database for each environment, apply [`api/schema/accounts.sql`](api/schema/accounts.sql) and then [`api/schema/contracts.sql`](api/schema/contracts.sql), and put the `PORTAL_DB_*` values in that environment's `contact-secrets.php`. PHP needs `pdo_mysql`. Leave `PORTAL_DB_PORT` empty to use 3306.
 
 ### Profile server
 

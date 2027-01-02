@@ -4,10 +4,14 @@ import {
   AdminHome,
   ClientDashboard,
   CompanyPage,
+  ContractManagePage,
+  ContractPrintAllPage,
+  NewContractPage,
   NewCustomerForm,
   NewInvoiceForm,
   PortalShell,
   adminViewFromPath,
+  clientViewFromPath,
   type Account,
   type AccountDraft,
   type AccountStatus,
@@ -16,6 +20,7 @@ import {
   type InvoiceDraft,
   type Role,
 } from './portalView'
+import type { Contract, ContractDraft, ContractDisplayStatus } from './contractDocument'
 
 const quota: EmailQuota = {
   daily: {
@@ -63,14 +68,38 @@ function previewInvoice(partial: Partial<Invoice> & Pick<Invoice, 'id' | 'number
     hosted_url: `https://invoice.stripe.com/i/acct_preview/${partial.id}`,
     pdf_url: `https://pay.stripe.com/invoice/acct_preview/${partial.id}`,
     lines: [{ description: 'Project work', quantity: 1, amount: partial.total }],
-    contract: false,
     ...partial,
+  }
+}
+
+function previewContract(partial: Partial<Contract> & Pick<Contract, 'id' | 'account_id' | 'status' | 'effective_date' | 'end_date'>): Contract {
+  const display: ContractDisplayStatus = partial.display_status
+    ?? (partial.status === 'active' && partial.end_date <= '2027-01-01' ? 'ended' : partial.status)
+  return {
+    template_id: 'website-redesign',
+    template_name: 'Website redesign agreement',
+    title: 'Website Refresh & Ongoing Services',
+    company_name: partial.account_id === 2 ? 'Closed Harbor' : 'Northwind Studio',
+    contact_name: partial.account_id === 2 ? 'Riley Shah' : 'Avery Chen',
+    contact_email: partial.account_id === 2 ? 'riley@harbor.example' : 'avery@northwind.example',
+    provider_name: 'Justin Faulkner',
+    provider_email: 'justinaveryfaulkner@gmail.com',
+    governing_law: 'Tennessee',
+    hosting: 'provider',
+    domain: 'managed',
+    project_payment: 'upfront',
+    refresh_cents: 50000,
+    hosting_cents: 2000,
+    domain_cents: 500,
+    hourly_cents: 3000,
+    ...partial,
+    display_status: display,
   }
 }
 
 const seedInvoices: Record<number, Invoice[]> = {
   1: [
-    previewInvoice({ id: 'in_preview6', number: 'INV-1048', status: 'open', total: 90000, customer_name: 'Northwind Studio', created: 1796000000, contract: true, lines: [{ description: 'Homepage refresh', quantity: 1, amount: 90000 }] }),
+    previewInvoice({ id: 'in_preview6', number: 'INV-1048', status: 'open', total: 90000, customer_name: 'Northwind Studio', created: 1796000000, lines: [{ description: 'Homepage refresh', quantity: 1, amount: 90000 }] }),
     previewInvoice({ id: 'in_preview5', number: 'INV-1042', status: 'paid', total: 180000, customer_name: 'Northwind Studio', created: 1793000000 }),
     previewInvoice({ id: 'in_preview4', number: 'INV-1038', status: 'paid', total: 240000, customer_name: 'Northwind Studio', created: 1790000000 }),
     previewInvoice({ id: 'in_preview3', number: 'INV-1031', status: 'void', total: 50000, customer_name: 'Northwind Studio', created: 1787000000 }),
@@ -82,14 +111,28 @@ const seedInvoices: Record<number, Invoice[]> = {
   ],
 }
 
+const seedContracts: Record<number, Contract[]> = {
+  1: [
+    previewContract({ id: 11, account_id: 1, status: 'draft', effective_date: '2027-02-01', end_date: '2028-02-01', hosting: 'self', domain: 'self', project_payment: 'split' }),
+    previewContract({ id: 12, account_id: 1, status: 'active', display_status: 'active', effective_date: '2026-06-01', end_date: '2027-06-01' }),
+    previewContract({ id: 13, account_id: 1, status: 'active', display_status: 'ended', effective_date: '2025-01-01', end_date: '2026-01-01', refresh_cents: 45000 }),
+    previewContract({ id: 14, account_id: 1, status: 'terminated', display_status: 'terminated', effective_date: '2024-03-01', end_date: '2025-03-01' }),
+  ],
+  2: [
+    previewContract({ id: 21, account_id: 2, status: 'terminated', display_status: 'terminated', effective_date: '2024-01-01', end_date: '2025-01-01' }),
+  ],
+}
+
 export function PortalPreviewPage({ role }: { role: Role }) {
   const location = useLocation()
   const navigate = useNavigate()
   const [notice, setNotice] = useState<string | null>(null)
   const [accounts, setAccounts] = useState<Account[]>(seedAccounts)
   const [invoicesByAccount, setInvoicesByAccount] = useState<Record<number, Invoice[]>>(seedInvoices)
-  const basePath = '/portal-preview/admin'
-  const adminView = adminViewFromPath(location.pathname, basePath, location.search)
+  const [contractsByAccount, setContractsByAccount] = useState<Record<number, Contract[]>>(seedContracts)
+  const basePath = role === 'admin' ? '/portal-preview/admin' : '/portal-preview/client'
+  const adminView = adminViewFromPath(location.pathname, '/portal-preview/admin', location.search)
+  const clientView = clientViewFromPath(location.pathname, '/portal-preview/client')
 
   useEffect(() => {
     setNotice(null)
@@ -115,13 +158,29 @@ export function PortalPreviewPage({ role }: { role: Role }) {
     }
   }, [])
 
+  const companyId = adminView.kind === 'company'
+    ? adminView.id
+    : adminView.kind === 'new-contract' || adminView.kind === 'contract' || adminView.kind === 'print-contracts'
+      ? adminView.accountId
+      : null
   const company = useMemo(() => {
-    if (adminView.kind !== 'company') return null
-    return accounts.find((account) => account.id === adminView.id) ?? null
-  }, [accounts, adminView])
+    if (companyId === null) return null
+    return accounts.find((account) => account.id === companyId) ?? null
+  }, [accounts, companyId])
 
   const companyInvoices = company ? (invoicesByAccount[company.id] ?? []).slice(0, 5) : []
+  const companyContracts = company ? (contractsByAccount[company.id] ?? []) : []
   const clientInvoices = invoicesByAccount[1] ?? []
+  const clientContracts = (contractsByAccount[1] ?? []).filter((contract) => contract.status !== 'draft')
+  const openContract = useMemo(() => {
+    const id = role === 'admin' && adminView.kind === 'contract'
+      ? adminView.contractId
+      : role === 'client' && clientView.kind === 'contract'
+        ? clientView.contractId
+        : null
+    if (id === null) return null
+    return Object.values(contractsByAccount).flat().find((contract) => contract.id === id) ?? null
+  }, [adminView, clientView, contractsByAccount, role])
 
   async function createInvoice(draft: InvoiceDraft): Promise<boolean> {
     const account = accounts.find((item) => item.id === draft.account_id && item.status === 'active')
@@ -180,16 +239,106 @@ export function PortalPreviewPage({ role }: { role: Role }) {
     return true
   }
 
+  function nextContractId(): number {
+    return Math.max(0, ...Object.values(contractsByAccount).flat().map((contract) => contract.id)) + 1
+  }
+
+  function contractFromDraft(id: number, accountId: number, draft: ContractDraft, status: Contract['status'] = 'draft'): Contract {
+    return previewContract({
+      id,
+      account_id: accountId,
+      status,
+      display_status: status,
+      company_name: draft.company_name,
+      contact_name: draft.contact_name,
+      contact_email: draft.contact_email,
+      provider_name: draft.provider_name,
+      provider_email: draft.provider_email,
+      effective_date: draft.effective_date,
+      end_date: draft.end_date,
+      hosting: draft.hosting === 'provider' ? 'provider' : 'self',
+      domain: draft.domain === 'managed' ? 'managed' : 'self',
+      project_payment: draft.project_payment,
+      refresh_cents: Math.round(Number(draft.refresh) * 100),
+      hosting_cents: Math.round(Number(draft.hosting_rate) * 100),
+      domain_cents: Math.round(Number(draft.domain_rate) * 100),
+      hourly_cents: Math.round(Number(draft.hourly) * 100),
+    })
+  }
+
+  async function createContract(accountId: number, draft: ContractDraft): Promise<Contract | null> {
+    const account = accounts.find((item) => item.id === accountId && item.status === 'active')
+    if (!account) return null
+    const created = contractFromDraft(nextContractId(), accountId, draft)
+    setContractsByAccount((current) => ({
+      ...current,
+      [accountId]: [created, ...(current[accountId] ?? [])],
+    }))
+    setNotice('The draft contract was saved.')
+    navigate(`${basePath}/accounts/${accountId}/contracts/${created.id}`)
+    return created
+  }
+
+  async function updateContract(id: number, draft: ContractDraft): Promise<boolean> {
+    setContractsByAccount((current) => {
+      const next = { ...current }
+      for (const [accountId, rows] of Object.entries(next)) {
+        next[Number(accountId)] = rows.map((contract) => contract.id === id && contract.status === 'draft' ? contractFromDraft(id, contract.account_id, draft) : contract)
+      }
+      return next
+    })
+    setNotice('The draft contract was updated.')
+    return true
+  }
+
+  async function activateContract(id: number): Promise<boolean> {
+    setContractsByAccount((current) => {
+      const next = { ...current }
+      for (const [accountId, rows] of Object.entries(next)) {
+        next[Number(accountId)] = rows.map((contract) => contract.id === id ? { ...contract, status: 'active', display_status: contract.end_date <= '2027-01-01' ? 'ended' : 'active' } : contract)
+      }
+      return next
+    })
+    setNotice('The contract was marked active.')
+    return true
+  }
+
+  async function terminateContract(id: number): Promise<boolean> {
+    setContractsByAccount((current) => {
+      const next = { ...current }
+      for (const [accountId, rows] of Object.entries(next)) {
+        next[Number(accountId)] = rows.map((contract) => contract.id === id ? { ...contract, status: 'terminated', display_status: 'terminated' } : contract)
+      }
+      return next
+    })
+    setNotice('The contract was terminated.')
+    return true
+  }
+
   if (role === 'client') {
     return (
       <PortalShell variant="Invoices" dense>
-        <ClientDashboard
-          accountEmail="client@example.com"
-          invoices={clientInvoices}
-          truncated={false}
-          error={null}
-          onSignOut={() => undefined}
-        />
+        {clientView.kind === 'contract' ? (
+          <ContractManagePage
+            account={null}
+            contract={openContract && openContract.status !== 'draft' ? openContract : null}
+            saving={false}
+            error={null}
+            notice={null}
+            basePath={basePath}
+            client
+          />
+        ) : (
+          <ClientDashboard
+            accountEmail="avery@northwind.example"
+            invoices={clientInvoices}
+            contracts={clientContracts}
+            truncated={false}
+            error={null}
+            basePath={basePath}
+            onSignOut={() => undefined}
+          />
+        )}
       </PortalShell>
     )
   }
@@ -212,6 +361,7 @@ export function PortalPreviewPage({ role }: { role: Role }) {
         <CompanyPage
           account={company}
           invoices={companyInvoices}
+          contracts={companyContracts}
           invoicesError={null}
           savingAccount={false}
           error={null}
@@ -219,6 +369,37 @@ export function PortalPreviewPage({ role }: { role: Role }) {
           basePath={basePath}
           onUpdateAccount={updateAccount}
           onSetAccountStatus={setAccountStatus}
+        />
+      )}
+      {adminView.kind === 'new-contract' && (
+        <NewContractPage
+          account={company}
+          saving={false}
+          error={null}
+          basePath={basePath}
+          providerEmail="justinaveryfaulkner@gmail.com"
+          onCreate={createContract}
+        />
+      )}
+      {adminView.kind === 'contract' && (
+        <ContractManagePage
+          account={company}
+          contract={openContract}
+          saving={false}
+          error={null}
+          notice={notice}
+          basePath={basePath}
+          onSave={updateContract}
+          onActivate={activateContract}
+          onTerminate={terminateContract}
+        />
+      )}
+      {adminView.kind === 'print-contracts' && (
+        <ContractPrintAllPage
+          account={company}
+          contracts={companyContracts}
+          error={null}
+          basePath={basePath}
         />
       )}
       {adminView.kind === 'new-customer' && (

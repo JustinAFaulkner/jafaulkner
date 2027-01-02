@@ -4,6 +4,7 @@
 declare(strict_types=1);
 
 require_once __DIR__ . '/portal_accounts.php';
+require_once __DIR__ . '/portal_contracts.php';
 
 const PORTAL_STRIPE_VERSION = '2024-11-20.acacia';
 const PORTAL_COOKIE = '__Host-portal';
@@ -65,11 +66,43 @@ function portal_main(string $apiDir): never
             $actor = portal_require_actor($config);
             portal_list_invoices($config, $actor);
         case 'contract':
+            $actor = portal_require_actor($config);
+            if ($method === 'GET') {
+                if (isset($_GET['id'])) {
+                    portal_get_contract($config, $actor);
+                }
+                portal_contract($config, $actor);
+            }
+            if ($method !== 'POST') {
+                portal_json(405, ['error' => 'Method not allowed']);
+            }
+            portal_create_contract($config);
+        case 'contracts':
             if ($method !== 'GET') {
                 portal_json(405, ['error' => 'Method not allowed']);
             }
             $actor = portal_require_actor($config);
-            portal_contract($config, $actor);
+            portal_list_contracts($config, $actor);
+        case 'templates':
+            if ($method !== 'GET') {
+                portal_json(405, ['error' => 'Method not allowed']);
+            }
+            portal_list_templates($config);
+        case 'contract-update':
+            if ($method !== 'POST') {
+                portal_json(405, ['error' => 'Method not allowed']);
+            }
+            portal_update_contract($config);
+        case 'contract-on':
+            if ($method !== 'POST') {
+                portal_json(405, ['error' => 'Method not allowed']);
+            }
+            portal_activate_contract($config);
+        case 'contract-off':
+            if ($method !== 'POST') {
+                portal_json(405, ['error' => 'Method not allowed']);
+            }
+            portal_terminate_contract($config);
         case 'invoice':
             if ($method !== 'POST') {
                 portal_json(405, ['error' => 'Method not allowed']);
@@ -284,6 +317,7 @@ function portal_get_account(array $config): never
         'ok' => true,
         'account' => portal_account_view($account),
         'invoices' => $views,
+        'contracts' => portal_contracts_for_account($config, $account['id'], true),
     ]);
 }
 

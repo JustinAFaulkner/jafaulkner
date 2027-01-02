@@ -66,7 +66,7 @@ export function Layout() {
 
   return (
     <>
-      <nav aria-label="Primary" className="hidden md:flex fixed inset-y-0 left-0 z-50 w-[var(--nav-width)] flex-col items-center border-r border-outline-variant/40 bg-surface-container-lowest py-5">
+      <nav aria-label="Primary" className="hidden md:flex print:hidden fixed inset-y-0 left-0 z-50 w-[var(--nav-width)] flex-col items-center border-r border-outline-variant/40 bg-surface-container-lowest py-5">
         <Link to="/" aria-label="Justin Faulkner, home" className="mb-6 shrink-0">
           <img src="/images/jafaulkner-monogram.webp" alt="" width={192} height={154} className="h-[var(--nav-mark)] w-[var(--nav-mark)] object-contain" />
         </Link>
@@ -98,7 +98,7 @@ export function Layout() {
         </div>
       </nav>
 
-      <header className="fixed top-0 left-0 right-0 md:left-[var(--nav-width)] z-40 bg-surface-container-lowest/80 backdrop-blur-xl shadow-[0_1px_8px_var(--header-shadow)]">
+      <header className="fixed top-0 left-0 right-0 md:left-[var(--nav-width)] z-40 bg-surface-container-lowest/80 backdrop-blur-xl shadow-[0_1px_8px_var(--header-shadow)] print:hidden">
         <div className="h-16 md:h-20 max-w-[1280px] mx-auto px-margin-mobile md:px-margin flex items-center justify-between gap-space-sm">
           <Link to="/" className="flex items-center gap-space-sm min-w-0">
             <img src="/images/jafaulkner-monogram.webp" alt="" width={192} height={154} className="md:hidden h-9 w-9 shrink-0 object-contain" />
@@ -114,12 +114,12 @@ export function Layout() {
         </div>
       </header>
 
-      <div className="md:pl-[var(--nav-width)]">
+      <div className="md:pl-[var(--nav-width)] print:pl-0">
         <div key={pageFocusKey(location.pathname)} className="page-focus">
-        <main className="w-full min-w-0 pt-16 md:pt-20 bg-background min-h-[calc(100vh-140px)]">
+        <main className="w-full min-w-0 pt-16 md:pt-20 bg-background min-h-[calc(100vh-140px)] print:pt-0 print:bg-white">
           <Outlet />
         </main>
-        <footer className="w-full bg-surface-container-lowest mt-space-xl pb-24 md:pb-0">
+        <footer className="w-full bg-surface-container-lowest mt-space-xl pb-24 md:pb-0 print:hidden">
           <div className="max-w-[1280px] mx-auto px-margin-mobile md:px-margin pt-space-lg pb-space-lg flex flex-col md:flex-row items-center justify-between gap-gutter">
             <div className="flex items-center gap-space-sm">
               <span className="font-label-tech text-label-tech text-on-surface-variant">© 2026 Justin Faulkner. All rights reserved.</span>
@@ -140,7 +140,7 @@ export function Layout() {
         </div>
       </div>
 
-      <nav aria-label="Primary" className="md:hidden fixed inset-x-0 bottom-0 z-50 grid grid-cols-4 border-t border-outline-variant/40 bg-surface-container-lowest/95 backdrop-blur-xl px-1 pt-1.5 pb-[max(0.375rem,env(safe-area-inset-bottom))]">
+      <nav aria-label="Primary" className="md:hidden print:hidden fixed inset-x-0 bottom-0 z-50 grid grid-cols-4 border-t border-outline-variant/40 bg-surface-container-lowest/95 backdrop-blur-xl px-1 pt-1.5 pb-[max(0.375rem,env(safe-area-inset-bottom))]">
         {navItems.map((item) => {
           const active = isActive(location.pathname, item.path)
           return (

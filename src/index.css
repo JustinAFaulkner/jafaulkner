@@ -1246,6 +1246,16 @@
   );
 }
 
+@media print {
+  body {
+    background: #fff !important;
+    color: #111 !important;
+  }
+  .contract-sheet {
+    break-inside: avoid;
+  }
+}
+
 @layer utilities {
   [class~='bg-surface-container-low'],
   [class~='bg-surface-container'],
