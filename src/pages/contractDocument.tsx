@@ -104,12 +104,23 @@ export function contractStatusLabel(status: ContractDisplayStatus): string {
   return 'Contract'
 }
 
+const statusIconClass = 'portal-line-status-icon'
+
+function CheckCircleIcon() {
+  return (
+    <svg viewBox="0 0 24 24" aria-hidden="true" className={statusIconClass} fill="none" stroke="currentColor" strokeWidth="1.8">
+      <circle cx="12" cy="12" r="8.25" />
+      <path d="m8.3 12.2 2.6 2.6 4.9-5.3" />
+    </svg>
+  )
+}
+
 function WarningIcon() {
   return (
-    <svg viewBox="0 0 24 24" aria-hidden="true" className="h-3.5 w-3.5 shrink-0" fill="none" stroke="currentColor" strokeWidth="1.8">
-      <path d="M12 3.6 21.2 19.4H2.8L12 3.6Z" />
-      <path d="M12 9.2v5.1" />
-      <path d="M12 16.8h.01" />
+    <svg viewBox="0 0 24 24" aria-hidden="true" className={statusIconClass} fill="none" stroke="currentColor" strokeWidth="1.8">
+      <path d="M12 3.75 20.25 20.25H3.75L12 3.75Z" />
+      <path d="M12 9.1v5.2" />
+      <path d="M12 17.15h.01" />
     </svg>
   )
 }
@@ -126,7 +137,7 @@ export function PortalLineStatus({
   if (complete) {
     return (
       <span className="inline-flex items-center gap-1 portal-line-status-ok">
-        <span aria-hidden="true" className="material-symbols-outlined text-[14px] leading-none">check_circle</span>
+        <CheckCircleIcon />
         {label}
       </span>
     )

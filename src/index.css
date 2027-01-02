@@ -1013,6 +1013,13 @@
   color: color-mix(in srgb, var(--signal) 58%, #1a1428);
 }
 
+.portal-line-status-icon {
+  display: block;
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
+}
+
 .portal-line-status-ok {
   color: #0bda51;
 }
