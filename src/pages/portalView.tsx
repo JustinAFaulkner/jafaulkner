@@ -1172,6 +1172,7 @@ export function ContractManagePage({
           {!client && contract.status !== 'draft' && contract.status !== 'ready' && (
             <p className="font-body-sm text-body-sm text-on-surface-variant print:hidden">Once active, a contract cannot be modified. Terminate it and start a new one.</p>
           )}
+          <ContractDocument contract={contract} />
           {client && contract.status === 'ready' && onAccept && (
             <ContractAcceptForm
               saving={saving}
@@ -1181,7 +1182,6 @@ export function ContractManagePage({
               }}
             />
           )}
-          <ContractDocument contract={contract} />
         </>
       )}
     </div>

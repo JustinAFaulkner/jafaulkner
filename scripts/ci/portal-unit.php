@@ -156,6 +156,33 @@ $current = portal_current_contract([$ended, $hosted]);
 check(is_array($current) && $current['id'] === 12, 'invoice lines use the currently active contract');
 check(portal_current_contract([$ended]) === null, 'an ended contract does not supply invoice lines');
 check(portal_invoice_amount(0) === null && portal_invoice_amount(99) === null, 'contract rates under one dollar are not invoice lines');
+check(portal_half_cents(50000) === 25000 && portal_half_cents(50001) === 25001 && portal_half_cents(1) === 1, 'split project fees round to the nearest cent');
+$upfrontHosted = portal_acceptance_invoice_lines([
+    ...$hosted,
+    'project_payment' => 'upfront',
+]);
+check(is_array($upfrontHosted) && count($upfrontHosted) === 3 && $upfrontHosted[0]['description'] === 'Website refresh' && $upfrontHosted[0]['cents'] === 50000 && $upfrontHosted[1]['description'] === 'Hosting' && $upfrontHosted[1]['cents'] === 2000 && $upfrontHosted[2]['description'] === 'Domain management' && $upfrontHosted[2]['cents'] === 500, 'upfront acceptance invoices the project fee and the first month of hosting and domain management');
+$upfrontSelf = portal_acceptance_invoice_lines([
+    ...$hosted,
+    'project_payment' => 'upfront',
+    'hosting' => 'self',
+    'domain' => 'self',
+]);
+check(is_array($upfrontSelf) && count($upfrontSelf) === 1 && $upfrontSelf[0]['cents'] === 50000, 'upfront self-hosted self-managed acceptance invoices only the project fee');
+$splitLines = portal_acceptance_invoice_lines([
+    ...$hosted,
+    'project_payment' => 'split',
+    'refresh_cents' => 50001,
+]);
+check(is_array($splitLines) && count($splitLines) === 1 && $splitLines[0]['description'] === 'Website refresh' && $splitLines[0]['cents'] === 25001, 'split acceptance invoices half the project fee and no recurring costs');
+check(portal_acceptance_invoice_lines([...$hosted, 'project_payment' => 'on_delivery']) === null, 'on-delivery acceptance creates no invoice lines');
+$acceptRenewal = false;
+foreach ($upfrontHosted as $line) {
+    if (stripos($line['description'], 'renewal') !== false || $line['description'] === 'Additional work') {
+        $acceptRenewal = true;
+    }
+}
+check(!$acceptRenewal, 'acceptance invoices omit hourly work and domain renewal at cost');
 check(portal_invoice_days(['days_until_due' => 21, 'due_date' => 1800000000, 'created' => 1790000000]) === 21, 'copy keeps the source invoice due window');
 check(portal_invoice_days(['due_date' => 1791209600, 'created' => 1790000000]) === 14, 'copy can recover days until due from the invoice dates');
 check(portal_line_unit_amount(['amount' => 6000, 'quantity' => 2], 2, 6000) === 3000, 'copy uses the unit amount when a line has quantity');

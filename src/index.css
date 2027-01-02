@@ -1270,6 +1270,26 @@
   );
 }
 
+.contract-sheet,
+.contract-accept {
+  background: #fff;
+  color: #111;
+}
+
+.contract-fill {
+  background: #e5e5e5;
+  color: #111;
+  padding: 0.05rem 0.3rem;
+  border-radius: 0.15rem;
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+}
+
+.contract-accept-name {
+  background: #e5e5e5;
+  color: #111;
+}
+
 @media print {
   body {
     background: #fff !important;
@@ -1277,6 +1297,15 @@
   }
   .contract-sheet {
     break-inside: avoid;
+    background: #fff !important;
+    color: #000 !important;
+    border: 0 !important;
+  }
+  .contract-fill,
+  .contract-accept-name {
+    background: transparent !important;
+    color: #000 !important;
+    padding: 0 !important;
   }
 }
 

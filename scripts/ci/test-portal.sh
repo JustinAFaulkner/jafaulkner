@@ -538,6 +538,7 @@ if [ -n "$contract_id" ]; then
   call GET - 'action=invoice-lines&account=1' "$tmp/admin.headers"
   expect 'ready contract does not supply invoice lines' 200 '"lines":[]'
 
+  : > "$fixture"
   call POST "$tmp/contract-accept.json" 'action=contract-accept' "$tmp/client.headers"
   expect 'client can accept a ready contract' 200 '"display_status":"active"'
   if grep -q '"accepted_name":"Client Person"' "$tmp/body" && grep -q '"accepted_account_id":1' "$tmp/body" && grep -q '"accepted_at":"' "$tmp/body"; then
@@ -546,12 +547,25 @@ if [ -n "$contract_id" ]; then
     fail 'acceptance stores the typed name, time, and accepting account'
     cat "$tmp/body" >&2 || true
   fi
+  if grep -q 'collection_method=send_invoice' "$fixture" && grep -q 'days_until_due=14' "$fixture" && grep -q 'unit_amount=50000' "$fixture" && grep -q 'unit_amount=2000' "$fixture" && grep -q 'unit_amount=500' "$fixture" && grep -q '/v1/invoices/in_new/send' "$fixture" && ! grep -q 'unit_amount=3500' "$fixture" && ! grep -q 'api.resend.com' "$fixture"; then
+    pass 'upfront acceptance sends the project fee and first month of hosting and domain management'
+  else
+    fail 'upfront acceptance sends the project fee and first month of hosting and domain management'
+    cat "$fixture" >&2 || true
+  fi
 
   call POST "$tmp/contract-edit.json" 'action=contract-update' "$tmp/admin.headers"
   expect 'active contract cannot be modified' 409 'cannot be modified'
 
+  : > "$fixture"
   call POST "$tmp/contract-accept.json" 'action=contract-accept' "$tmp/client.headers"
   expect 'an accepted contract cannot be accepted again' 409 'Only a ready contract can be accepted.'
+  if grep -q 'POST https://api.stripe.com/v1/invoices' "$fixture"; then
+    fail 'a second accept does not create another invoice'
+    cat "$fixture" >&2 || true
+  else
+    pass 'a second accept does not create another invoice'
+  fi
 
   call GET - 'action=contracts' "$tmp/client.headers"
   expect 'client can list an active contract' 200 'Website redesign agreement'
@@ -600,6 +614,105 @@ EOF
   expect 'admin can terminate an active contract' 200 '"status":"terminated"'
   call GET - 'action=invoice-lines&account=1' "$tmp/admin.headers"
   expect 'terminated contract no longer supplies invoice lines' 200 '"lines":[]'
+
+  cat > "$tmp/contract-split.json" <<'EOF'
+{"account_id":1,"template_id":"website-redesign","effective_date":"2026-07-01","end_date":"2027-07-01","hosting":"provider","domain":"managed","project_payment":"split","refresh":"500.01","hosting_rate":"20.00","domain_rate":"5.00","hourly":"30.00"}
+EOF
+  call POST "$tmp/contract-split.json" 'action=contract' "$tmp/admin.headers"
+  expect 'admin can draft a split-payment contract' 200 '"status":"draft"'
+  split_id="$(php -r '
+  $body = json_decode(file_get_contents($argv[1]), true);
+  $id = is_array($body) ? ($body["contract"]["id"] ?? null) : null;
+  if (!is_int($id) && !(is_string($id) && preg_match("/^[1-9][0-9]*$/", $id))) exit(1);
+  echo $id;
+  ' "$tmp/body" || true)"
+  if [ -n "$split_id" ]; then
+    printf '%s\n' "{\"id\":${split_id}}" > "$tmp/split-id.json"
+    call POST "$tmp/split-id.json" 'action=contract-on' "$tmp/admin.headers"
+    expect 'admin can mark a split-payment contract ready' 200 '"display_status":"ready"'
+    printf '%s\n' "{\"id\":${split_id},\"name\":\"Client Person\",\"accepted\":true}" > "$tmp/split-accept.json"
+    : > "$fixture"
+    call POST "$tmp/split-accept.json" 'action=contract-accept' "$tmp/client.headers"
+    expect 'client can accept a split-payment contract' 200 '"display_status":"active"'
+    if grep -q 'unit_amount=25001' "$fixture" && grep -q 'collection_method=send_invoice' "$fixture" && grep -q '/v1/invoices/in_new/send' "$fixture" && ! grep -q 'unit_amount=2000' "$fixture" && ! grep -q 'unit_amount=500[^0-9]' "$fixture" && ! grep -q 'unit_amount=3000' "$fixture"; then
+      pass 'split acceptance invoices half the project fee and no recurring costs'
+    else
+      fail 'split acceptance invoices half the project fee and no recurring costs'
+      cat "$fixture" >&2 || true
+    fi
+    call POST "$tmp/split-id.json" 'action=contract-off' "$tmp/admin.headers"
+    expect 'admin can terminate the split-payment contract' 200 '"status":"terminated"'
+  fi
+
+  cat > "$tmp/contract-delivery.json" <<'EOF'
+{"account_id":1,"template_id":"website-redesign","effective_date":"2026-08-01","end_date":"2027-08-01","hosting":"provider","domain":"managed","project_payment":"on_delivery","refresh":"500.00","hosting_rate":"20.00","domain_rate":"5.00","hourly":"30.00"}
+EOF
+  call POST "$tmp/contract-delivery.json" 'action=contract' "$tmp/admin.headers"
+  expect 'admin can draft an on-delivery contract' 200 '"status":"draft"'
+  delivery_id="$(php -r '
+  $body = json_decode(file_get_contents($argv[1]), true);
+  $id = is_array($body) ? ($body["contract"]["id"] ?? null) : null;
+  if (!is_int($id) && !(is_string($id) && preg_match("/^[1-9][0-9]*$/", $id))) exit(1);
+  echo $id;
+  ' "$tmp/body" || true)"
+  if [ -n "$delivery_id" ]; then
+    printf '%s\n' "{\"id\":${delivery_id}}" > "$tmp/delivery-id.json"
+    call POST "$tmp/delivery-id.json" 'action=contract-on' "$tmp/admin.headers"
+    expect 'admin can mark an on-delivery contract ready' 200 '"display_status":"ready"'
+    printf '%s\n' "{\"id\":${delivery_id},\"name\":\"Client Person\",\"accepted\":true}" > "$tmp/delivery-accept.json"
+    : > "$fixture"
+    call POST "$tmp/delivery-accept.json" 'action=contract-accept' "$tmp/client.headers"
+    expect 'client can accept an on-delivery contract' 200 '"display_status":"active"'
+    if grep -q 'POST https://api.stripe.com/v1/invoices' "$fixture"; then
+      fail 'on-delivery acceptance does not create an invoice'
+      cat "$fixture" >&2 || true
+    else
+      pass 'on-delivery acceptance does not create an invoice'
+    fi
+    call POST "$tmp/delivery-id.json" 'action=contract-off' "$tmp/admin.headers"
+    expect 'admin can terminate the on-delivery contract' 200 '"status":"terminated"'
+  fi
+
+  cat > "$tmp/contract-fail.json" <<'EOF'
+{"account_id":1,"template_id":"website-redesign","effective_date":"2026-09-01","end_date":"2027-09-01","hosting":"self","domain":"self","project_payment":"upfront","refresh":"500.00","hosting_rate":"20.00","domain_rate":"5.00","hourly":"30.00"}
+EOF
+  call POST "$tmp/contract-fail.json" 'action=contract' "$tmp/admin.headers"
+  expect 'admin can draft a contract for a failed acceptance invoice' 200 '"status":"draft"'
+  fail_id="$(php -r '
+  $body = json_decode(file_get_contents($argv[1]), true);
+  $id = is_array($body) ? ($body["contract"]["id"] ?? null) : null;
+  if (!is_int($id) && !(is_string($id) && preg_match("/^[1-9][0-9]*$/", $id))) exit(1);
+  echo $id;
+  ' "$tmp/body" || true)"
+  if [ -n "$fail_id" ]; then
+    printf '%s\n' "{\"id\":${fail_id}}" > "$tmp/fail-id.json"
+    call POST "$tmp/fail-id.json" 'action=contract-on' "$tmp/admin.headers"
+    expect 'admin can mark the failed-invoice contract ready' 200 '"display_status":"ready"'
+    printf '%s\n' "{\"id\":${fail_id},\"name\":\"Client Person\",\"accepted\":true}" > "$tmp/fail-accept.json"
+    touch "$tmp/state/ci-invoice-fail"
+    call POST "$tmp/fail-accept.json" 'action=contract-accept' "$tmp/client.headers"
+    expect 'acceptance stays active when Stripe cannot send the invoice' 200 '"display_status":"active"'
+    if grep -q 'The first invoice still needs to be sent' "$tmp/body"; then
+      pass 'failed acceptance invoice tells the admin it still needs to be sent'
+    else
+      fail 'failed acceptance invoice tells the admin it still needs to be sent'
+      cat "$tmp/body" >&2 || true
+    fi
+    rm -f "$tmp/state/ci-invoice-fail"
+    call GET - "action=contract&id=${fail_id}" "$tmp/admin.headers"
+    expect 'failed invoice does not roll acceptance back' 200 '"status":"active"'
+    : > "$fixture"
+    call POST "$tmp/fail-accept.json" 'action=contract-accept' "$tmp/client.headers"
+    expect 'retry after a failed invoice does not accept again' 409 'Only a ready contract can be accepted.'
+    if grep -q 'POST https://api.stripe.com/v1/invoices' "$fixture"; then
+      fail 'retry after a failed invoice does not create a second invoice'
+      cat "$fixture" >&2 || true
+    else
+      pass 'retry after a failed invoice does not create a second invoice'
+    fi
+    call POST "$tmp/fail-id.json" 'action=contract-off' "$tmp/admin.headers"
+    expect 'admin can terminate the failed-invoice contract' 200 '"status":"terminated"'
+  fi
 fi
 
 call GET - 'action=accounts' "$tmp/admin.headers"
