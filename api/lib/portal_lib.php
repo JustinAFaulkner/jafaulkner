@@ -388,6 +388,55 @@ function portal_invoice_lines(array $config): never
     ]);
 }
 
+function portal_issue_invoice(array $config, string $customerId, array $lines, int $days, string $idempotency, string $memo = ''): array
+{
+    $invoiceFields = [
+        'customer' => $customerId,
+        'collection_method' => 'send_invoice',
+        'days_until_due' => $days,
+        'auto_advance' => 'false',
+        'pending_invoice_items_behavior' => 'exclude',
+        'metadata' => ['source' => 'jafaulkner-portal'],
+    ];
+    if ($memo !== '') {
+        $invoiceFields['description'] = $memo;
+    }
+    $invoice = portal_stripe($config, 'POST', '/v1/invoices', $invoiceFields, $idempotency . '-invoice');
+    $invoiceId = is_array($invoice) ? ($invoice['id'] ?? '') : '';
+    if (!is_string($invoiceId) || !preg_match('/^in_[A-Za-z0-9]+$/', $invoiceId)) {
+        return ['ok' => false, 'error' => 'Stripe did not accept the invoice.'];
+    }
+
+    foreach ($lines as $index => $line) {
+        $item = portal_stripe($config, 'POST', '/v1/invoiceitems', [
+            'customer' => $customerId,
+            'invoice' => $invoiceId,
+            'currency' => 'usd',
+            'description' => $line['description'],
+            'quantity' => $line['quantity'],
+            'unit_amount' => $line['cents'],
+        ], $idempotency . '-item-' . $index);
+        if ($item === null) {
+            return ['ok' => false, 'error' => 'Stripe did not accept the invoice. Check the draft in the Stripe Dashboard before trying again.'];
+        }
+    }
+
+    $final = portal_stripe($config, 'POST', '/v1/invoices/' . $invoiceId . '/finalize', [], $idempotency . '-finalize');
+    if ($final === null) {
+        return ['ok' => false, 'error' => 'Stripe did not accept the invoice. Check the draft in the Stripe Dashboard before trying again.'];
+    }
+    $sent = portal_stripe($config, 'POST', '/v1/invoices/' . $invoiceId . '/send', [], $idempotency . '-send');
+    if ($sent === null) {
+        return ['ok' => false, 'error' => 'Stripe created the invoice but did not send it. Send it from the Stripe Dashboard.'];
+    }
+    $number = $sent['number'] ?? $final['number'] ?? null;
+    $result = ['ok' => true];
+    if (is_string($number) && preg_match('/^[A-Z0-9-]{1,32}$/', $number)) {
+        $result['number'] = $number;
+    }
+    return $result;
+}
+
 function portal_create_invoice(array $config): never
 {
     $parsed = portal_invoice_input(portal_body());
@@ -403,51 +452,21 @@ function portal_create_invoice(array $config): never
     if ($account === null || $account['status'] !== 'active') {
         portal_json(400, ['error' => 'Choose an active account.']);
     }
-    $customerId = $account['stripe_customer_id'];
 
-    $invoiceFields = [
-        'customer' => $customerId,
-        'collection_method' => 'send_invoice',
-        'days_until_due' => $input['days'],
-        'auto_advance' => 'false',
-        'pending_invoice_items_behavior' => 'exclude',
-        'metadata' => ['source' => 'jafaulkner-portal'],
-    ];
-    if ($input['memo'] !== '') {
-        $invoiceFields['description'] = $input['memo'];
+    $issued = portal_issue_invoice(
+        $config,
+        $account['stripe_customer_id'],
+        $input['lines'],
+        $input['days'],
+        $input['idempotency'],
+        $input['memo'],
+    );
+    if (($issued['ok'] ?? false) !== true) {
+        portal_json(502, ['error' => is_string($issued['error'] ?? null) ? $issued['error'] : 'Stripe did not accept the invoice.']);
     }
-    $invoice = portal_stripe($config, 'POST', '/v1/invoices', $invoiceFields, $input['idempotency'] . '-invoice');
-    $invoiceId = is_array($invoice) ? ($invoice['id'] ?? '') : '';
-    if (!is_string($invoiceId) || !preg_match('/^in_[A-Za-z0-9]+$/', $invoiceId)) {
-        portal_json(502, ['error' => 'Stripe did not accept the invoice.']);
-    }
-
-    foreach ($input['lines'] as $index => $line) {
-        $item = portal_stripe($config, 'POST', '/v1/invoiceitems', [
-            'customer' => $customerId,
-            'invoice' => $invoiceId,
-            'currency' => 'usd',
-            'description' => $line['description'],
-            'quantity' => $line['quantity'],
-            'unit_amount' => $line['cents'],
-        ], $input['idempotency'] . '-item-' . $index);
-        if ($item === null) {
-            portal_json(502, ['error' => 'Stripe did not accept the invoice. Check the draft in the Stripe Dashboard before trying again.']);
-        }
-    }
-
-    $final = portal_stripe($config, 'POST', '/v1/invoices/' . $invoiceId . '/finalize', [], $input['idempotency'] . '-finalize');
-    if ($final === null) {
-        portal_json(502, ['error' => 'Stripe did not accept the invoice. Check the draft in the Stripe Dashboard before trying again.']);
-    }
-    $sent = portal_stripe($config, 'POST', '/v1/invoices/' . $invoiceId . '/send', [], $input['idempotency'] . '-send');
-    if ($sent === null) {
-        portal_json(502, ['error' => 'Stripe created the invoice but did not send it. Send it from the Stripe Dashboard.']);
-    }
-    $number = $sent['number'] ?? $final['number'] ?? null;
     $body = ['ok' => true];
-    if (is_string($number) && preg_match('/^[A-Z0-9-]{1,32}$/', $number)) {
-        $body['number'] = $number;
+    if (isset($issued['number'])) {
+        $body['number'] = $issued['number'];
     }
     portal_json(200, $body);
 }
@@ -1456,6 +1475,10 @@ function portal_ci_exchange(string $method, string $url, ?string $body): array
         ]], 'has_more' => false])];
     }
     if ($path === '/v1/invoices' && $method === 'POST') {
+        $state = getenv('PORTAL_TEST_STATE');
+        if (is_string($state) && $state !== '' && is_file($state . '/ci-invoice-fail')) {
+            return [500, '{"error":{"type":"api_error"}}'];
+        }
         return [200, '{"id":"in_new","number":null,"status":"draft"}'];
     }
     if (preg_match('#^/v1/invoices/(in_[A-Za-z0-9]+)/(finalize|send)$#', $path) === 1 && $method === 'POST') {

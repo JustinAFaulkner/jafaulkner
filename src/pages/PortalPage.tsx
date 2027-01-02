@@ -587,7 +587,7 @@ export function PortalPage() {
       }
       const next = data.contract as Contract
       setOpenContract(next)
-      setNotice('The contract was accepted.')
+      setNotice(typeof data.invoice_error === 'string' && data.invoice_error !== '' ? data.invoice_error : 'The contract was accepted.')
       const listResponse = await fetch('/api/portal.php?action=contracts', { credentials: 'same-origin' })
       const listData = await readJson(listResponse)
       if (listResponse.ok && listData && Array.isArray(listData.contracts)) {

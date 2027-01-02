@@ -129,6 +129,58 @@ function portal_current_contract(array $contracts): ?array
     return $best;
 }
 
+function portal_half_cents(int $cents): int
+{
+    if ($cents < 0) {
+        return 0;
+    }
+    return (int) round($cents / 2, 0, PHP_ROUND_HALF_UP);
+}
+
+function portal_acceptance_invoice_lines(array $contract): ?array
+{
+    $payment = $contract['project_payment'] ?? '';
+    if ($payment === 'on_delivery') {
+        return null;
+    }
+    if ($payment !== 'upfront' && $payment !== 'split') {
+        return null;
+    }
+    $refreshCents = is_int($contract['refresh_cents'] ?? null) ? $contract['refresh_cents'] : (int) ($contract['refresh_cents'] ?? 0);
+    if ($payment === 'split') {
+        $refreshCents = portal_half_cents($refreshCents);
+    }
+    $lines = [];
+    if (portal_invoice_amount($refreshCents) !== null) {
+        $lines[] = [
+            'description' => 'Website refresh',
+            'quantity' => 1,
+            'cents' => $refreshCents,
+        ];
+    }
+    if ($payment === 'upfront' && ($contract['hosting'] ?? '') === 'provider') {
+        $hostingCents = is_int($contract['hosting_cents'] ?? null) ? $contract['hosting_cents'] : (int) ($contract['hosting_cents'] ?? 0);
+        if (portal_invoice_amount($hostingCents) !== null) {
+            $lines[] = [
+                'description' => 'Hosting',
+                'quantity' => 1,
+                'cents' => $hostingCents,
+            ];
+        }
+    }
+    if ($payment === 'upfront' && ($contract['domain'] ?? '') === 'managed') {
+        $domainCents = is_int($contract['domain_cents'] ?? null) ? $contract['domain_cents'] : (int) ($contract['domain_cents'] ?? 0);
+        if (portal_invoice_amount($domainCents) !== null) {
+            $lines[] = [
+                'description' => 'Domain management',
+                'quantity' => 1,
+                'cents' => $domainCents,
+            ];
+        }
+    }
+    return $lines;
+}
+
 function portal_contract_invoice_lines(array $contract): array
 {
     $lines = [];
@@ -649,20 +701,49 @@ function portal_accept_contract(array $config, array $actor): never
     if (portal_contract_display_status(['status' => 'active', 'end_date' => $current['end_date']]) !== 'active') {
         portal_json(400, ['error' => 'The end date has arrived. This contract can no longer be accepted.']);
     }
+    $updated = 0;
     try {
         $statement = portal_db($config)->prepare(
             "UPDATE portal_contracts SET status = 'active', activated_at = CURRENT_TIMESTAMP, accepted_name = ?, accepted_at = CURRENT_TIMESTAMP, accepted_account_id = ? WHERE id = ? AND account_id = ? AND status = 'ready'",
         );
         $statement->execute([$name, $account['id'], $id, $account['id']]);
+        $updated = $statement->rowCount();
     } catch (PDOException) {
         error_log('portal.php: contract accept failed');
         portal_json(503, ['error' => 'The client portal database is not available right now.']);
     }
-    $contract = portal_contract_by_id($config, $id);
-    if ($contract === null || $contract['status'] !== 'active') {
+    if ($updated !== 1) {
         portal_json(409, ['error' => 'Only a ready contract can be accepted.']);
     }
-    portal_json(200, ['ok' => true, 'contract' => portal_contract_view($contract)]);
+    $contract = portal_contract_by_id($config, $id);
+    if ($contract === null || $contract['status'] !== 'active') {
+        portal_json(503, ['error' => 'The client portal database is not available right now.']);
+    }
+    $payload = ['ok' => true, 'contract' => portal_contract_view($contract)];
+    $lines = portal_acceptance_invoice_lines($contract);
+    if (is_array($lines)) {
+        $invoiceError = 'The contract is active. The first invoice still needs to be sent.';
+        if ($lines === []) {
+            error_log('portal.php: acceptance invoice lines were empty for contract ' . $id);
+            $payload['invoice_error'] = $invoiceError;
+        } else {
+            if (function_exists('set_time_limit')) {
+                @set_time_limit(60);
+            }
+            $issued = portal_issue_invoice(
+                $config,
+                $account['stripe_customer_id'],
+                $lines,
+                14,
+                'accept-c' . $id,
+            );
+            if (($issued['ok'] ?? false) !== true) {
+                error_log('portal.php: acceptance invoice failed for contract ' . $id);
+                $payload['invoice_error'] = $invoiceError;
+            }
+        }
+    }
+    portal_json(200, $payload);
 }
 
 function portal_terminate_contract(array $config): never

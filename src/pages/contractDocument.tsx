@@ -225,6 +225,10 @@ export function monthlyTotal(contract: Pick<Contract, 'hosting' | 'domain' | 'ho
   return total
 }
 
+function Fill({ children }: { children: ReactNode }) {
+  return <span className="contract-fill">{children}</span>
+}
+
 function Choice({
   checked,
   title,
@@ -237,24 +241,24 @@ function Choice({
   children: ReactNode
 }) {
   return (
-    <div className={`rounded border px-3 py-2 ${checked ? 'border-primary bg-surface-container-high' : 'border-outline-variant/40'}`}>
+    <div className={`rounded border px-3 py-2 ${checked ? 'border-neutral-800 bg-neutral-50' : 'border-neutral-300'}`}>
       <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <p className="font-body-sm text-body-sm text-on-surface">{checked ? '☑' : '☐'} {title}</p>
-        <p className="font-label-tech text-label-tech text-primary-fixed-dim">{price}</p>
+        <p className="font-body-sm text-body-sm text-black">{checked ? '☑' : '☐'} {title}</p>
+        <p className="font-label-tech text-label-tech text-black"><Fill>{price}</Fill></p>
       </div>
-      <p className="mt-1 font-body-sm text-body-sm text-on-surface-variant leading-relaxed">{children}</p>
+      <p className="mt-1 font-body-sm text-body-sm text-neutral-800 leading-relaxed">{children}</p>
     </div>
   )
 }
 
 function Section({ number, title, children }: { number: string; title: string; children: ReactNode }) {
   return (
-    <section className="border-t border-outline-variant/40 pt-4">
-      <h2 className="mb-2 font-headline-sm text-headline-sm text-on-surface">
-        <span className="mr-2 font-label-tech text-label-tech text-primary-fixed-dim">{number}</span>
+    <section className="border-t border-neutral-300 pt-4">
+      <h2 className="mb-2 text-[1.5rem] leading-8 font-semibold text-black">
+        <span className="mr-2 font-label-tech text-label-tech text-neutral-600">{number}</span>
         {title}
       </h2>
-      <div className="space-y-2 font-body-sm text-body-sm text-on-surface-variant leading-relaxed">{children}</div>
+      <div className="space-y-2 font-body-sm text-body-sm text-neutral-800 leading-relaxed">{children}</div>
     </section>
   )
 }
@@ -265,33 +269,33 @@ export function ContractDocument({ contract }: { contract: Contract }) {
     ? `${contract.contact_name}${contract.company_name ? ` — ${contract.company_name}` : ''}`
     : contract.company_name
   return (
-    <article className="contract-sheet border border-outline-variant/40 rounded p-space-sm sm:p-space-md bg-surface-container-lowest print:border-0 print:bg-white print:text-black">
-      <p className="font-label-tech text-[10px] uppercase tracking-wide text-on-surface-variant">Service agreement</p>
-      <h1 className="mt-1 font-headline-sm text-headline-sm text-on-surface">{contract.title || 'Website Refresh & Ongoing Services'}</h1>
-      <p className="mt-2 font-body-sm text-body-sm text-on-surface-variant">
+    <article className="contract-sheet border border-neutral-300 rounded p-space-sm sm:p-space-md bg-white text-black print:border-0 print:bg-white print:text-black">
+      <p className="font-label-tech text-[10px] uppercase tracking-wide text-neutral-600">Service agreement</p>
+      <h1 className="mt-1 text-[1.75rem] leading-9 font-semibold text-black">{contract.title || 'Website Refresh & Ongoing Services'}</h1>
+      <p className="mt-2 font-body-sm text-body-sm text-neutral-800">
         This Agreement sets out the one-time website refresh fee, optional monthly services, and terms for additional work. Checkboxes mark the Client&apos;s selected preferences.
       </p>
       <dl className="mt-4 grid grid-cols-1 sm:grid-cols-2 gap-2 font-body-sm text-body-sm">
-        <div><dt className={labelClass}>Provider (you)</dt><dd className="text-on-surface">{contract.provider_name}</dd></div>
-        <div><dt className={labelClass}>Provider email</dt><dd className="text-on-surface break-all">{contract.provider_email}</dd></div>
-        <div><dt className={labelClass}>Client contact name</dt><dd className="text-on-surface">{contract.contact_name}</dd></div>
-        <div><dt className={labelClass}>Client business name</dt><dd className="text-on-surface">{contract.company_name}</dd></div>
-        <div><dt className={labelClass}>Client email</dt><dd className="text-on-surface break-all">{contract.contact_email}</dd></div>
-        <div><dt className={labelClass}>Effective date</dt><dd className="text-on-surface">{formatIsoDate(contract.effective_date)}</dd></div>
-        <div><dt className={labelClass}>End date</dt><dd className="text-on-surface">{formatIsoDate(contract.end_date)}</dd></div>
-        <div><dt className={labelClass}>Status</dt><dd className="text-on-surface">{contractStatusLabel(contract.display_status)}</dd></div>
+        <div><dt className="font-label-tech text-[10px] leading-none tracking-wide text-neutral-600 uppercase">Provider (you)</dt><dd className="text-black"><Fill>{contract.provider_name}</Fill></dd></div>
+        <div><dt className="font-label-tech text-[10px] leading-none tracking-wide text-neutral-600 uppercase">Provider email</dt><dd className="text-black break-all"><Fill>{contract.provider_email}</Fill></dd></div>
+        <div><dt className="font-label-tech text-[10px] leading-none tracking-wide text-neutral-600 uppercase">Client contact name</dt><dd className="text-black"><Fill>{contract.contact_name}</Fill></dd></div>
+        <div><dt className="font-label-tech text-[10px] leading-none tracking-wide text-neutral-600 uppercase">Client business name</dt><dd className="text-black"><Fill>{contract.company_name}</Fill></dd></div>
+        <div><dt className="font-label-tech text-[10px] leading-none tracking-wide text-neutral-600 uppercase">Client email</dt><dd className="text-black break-all"><Fill>{contract.contact_email}</Fill></dd></div>
+        <div><dt className="font-label-tech text-[10px] leading-none tracking-wide text-neutral-600 uppercase">Effective date</dt><dd className="text-black"><Fill>{formatIsoDate(contract.effective_date)}</Fill></dd></div>
+        <div><dt className="font-label-tech text-[10px] leading-none tracking-wide text-neutral-600 uppercase">End date</dt><dd className="text-black"><Fill>{formatIsoDate(contract.end_date)}</Fill></dd></div>
+        <div><dt className="font-label-tech text-[10px] leading-none tracking-wide text-neutral-600 uppercase">Status</dt><dd className="text-black">{contractStatusLabel(contract.display_status)}</dd></div>
       </dl>
 
       <div className="mt-5 space-y-5">
         <Section number="01" title="Project fee — website refresh">
           <p>
-            Client agrees to pay a one-time project fee of <strong className="text-on-surface">{formatUsd(contract.refresh_cents)} USD</strong> for a website refresh of Client&apos;s existing web presence, including delivery of the completed site and source files as applicable under the hosting option selected below.
+            Client agrees to pay a one-time project fee of <strong className="text-black"><Fill>{formatUsd(contract.refresh_cents)} USD</Fill></strong> for a website refresh of Client&apos;s existing web presence, including delivery of the completed site and source files as applicable under the hosting option selected below.
           </p>
           <p>
             The project fee includes two (2) rounds of reasonable revisions requested during the refresh, not to exceed one (1) hour of additional work each. Those rounds are included in the project fee. Further changes, or time beyond one hour in a given round, are Additional Work (Section 05).
           </p>
-          <p className={labelClass}>Project fee payment (check one)</p>
-          <p className="text-on-surface">{paymentLabel(contract.project_payment)}</p>
+          <p className="font-label-tech text-[10px] leading-none tracking-wide text-neutral-600 uppercase">Project fee payment (check one)</p>
+          <p className="text-black"><Fill>{paymentLabel(contract.project_payment)}</Fill></p>
         </Section>
 
         <Section number="02" title="Hosting">
@@ -318,29 +322,29 @@ export function ContractDocument({ contract }: { contract: Contract }) {
         </Section>
 
         <Section number="04" title="Monthly services summary">
-          <div className="overflow-x-auto border border-outline-variant/40 rounded">
+          <div className="overflow-x-auto border border-neutral-300 rounded">
             <table className="w-full text-left">
-              <thead className="bg-surface-container-low">
-                <tr className="font-label-tech text-[10px] uppercase tracking-wide text-on-surface-variant">
+              <thead className="bg-neutral-100">
+                <tr className="font-label-tech text-[10px] uppercase tracking-wide text-neutral-600">
                   <th className="px-2 py-1.5 font-medium">Service</th>
                   <th className="px-2 py-1.5 font-medium">Selection</th>
                   <th className="px-2 py-1.5 font-medium text-right">Monthly</th>
                 </tr>
               </thead>
               <tbody>
-                <tr className="border-t border-outline-variant/30">
+                <tr className="border-t border-neutral-300">
                   <td className="px-2 py-1.5">Hosting</td>
                   <td className="px-2 py-1.5">{contract.hosting === 'provider' ? 'Hosted by Provider' : 'Self-hosted'}</td>
-                  <td className="px-2 py-1.5 text-right tabular-nums">{contract.hosting === 'provider' ? formatUsd(contract.hosting_cents) : formatUsd(0)}</td>
+                  <td className="px-2 py-1.5 text-right tabular-nums"><Fill>{contract.hosting === 'provider' ? formatUsd(contract.hosting_cents) : formatUsd(0)}</Fill></td>
                 </tr>
-                <tr className="border-t border-outline-variant/30">
+                <tr className="border-t border-neutral-300">
                   <td className="px-2 py-1.5">Domain management</td>
                   <td className="px-2 py-1.5">{contract.domain === 'managed' ? 'Managed by Provider' : 'Self-managed'}</td>
-                  <td className="px-2 py-1.5 text-right tabular-nums">{contract.domain === 'managed' ? formatUsd(contract.domain_cents) : formatUsd(0)}</td>
+                  <td className="px-2 py-1.5 text-right tabular-nums"><Fill>{contract.domain === 'managed' ? formatUsd(contract.domain_cents) : formatUsd(0)}</Fill></td>
                 </tr>
-                <tr className="border-t border-outline-variant/30">
-                  <td className="px-2 py-1.5 font-semibold text-on-surface" colSpan={2}>Recurring total (excluding domain renewals)</td>
-                  <td className="px-2 py-1.5 text-right font-semibold tabular-nums text-on-surface">{formatUsd(total)} / mo</td>
+                <tr className="border-t border-neutral-300">
+                  <td className="px-2 py-1.5 font-semibold text-black" colSpan={2}>Recurring total (excluding domain renewals)</td>
+                  <td className="px-2 py-1.5 text-right font-semibold tabular-nums text-black"><Fill>{formatUsd(total)} / mo</Fill></td>
                 </tr>
               </tbody>
             </table>
@@ -352,7 +356,7 @@ export function ContractDocument({ contract }: { contract: Contract }) {
 
         <Section number="05" title="Additional work">
           <p>
-            All additional required work on the site outside the included refresh scope and revision rounds will be billed hourly at <strong className="text-on-surface">{formatUsd(contract.hourly_cents)} USD per hour</strong>, unless otherwise agreed upon in writing. Additional Work has a <strong className="text-on-surface">minimum charge of one (1) hour</strong> and is billed in one-hour increments; partial hours round up to the next full hour. Provider reserves the right to turn down specific work requests as Provider sees fit.
+            All additional required work on the site outside the included refresh scope and revision rounds will be billed hourly at <strong className="text-black"><Fill>{formatUsd(contract.hourly_cents)} USD per hour</Fill></strong>, unless otherwise agreed upon in writing. Additional Work has a <strong className="text-black">minimum charge of one (1) hour</strong> and is billed in one-hour increments; partial hours round up to the next full hour. Provider reserves the right to turn down specific work requests as Provider sees fit.
           </p>
           <p>
             Before starting Additional Work estimated to exceed two (2) hours, Provider will confirm scope and an approximate hour estimate with Client. Urgent or same-day requests may be declined or scheduled at Provider&apos;s discretion.
@@ -361,7 +365,7 @@ export function ContractDocument({ contract }: { contract: Contract }) {
 
         <Section number="06" title="Billing">
           <p>
-            Billing for monthly services (hosting and/or domain management) is <strong className="text-on-surface">in advance for the month</strong>. Domain renewal costs, when applicable, are billed when incurred or shortly before renewal is due.
+            Billing for monthly services (hosting and/or domain management) is <strong className="text-black">in advance for the month</strong>. Domain renewal costs, when applicable, are billed when incurred or shortly before renewal is due.
           </p>
           <p>
             Invoices are due upon receipt unless a different due date is stated on the invoice. If any monthly invoice remains unpaid for more than fourteen (14) days after notice, Provider may pause hosted services until the account is current. The one-time project fee is due according to the payment schedule selected in Section 01.
@@ -370,10 +374,10 @@ export function ContractDocument({ contract }: { contract: Contract }) {
 
         <Section number="07" title="Cancellation & handoff">
           <p>
-            Cancellation of ongoing services must be made in writing. Written cancellation incurs no additional charges, but <strong className="text-on-surface">no credit will be given for remaining prepaid time</strong> in the then-current billing period.
+            Cancellation of ongoing services must be made in writing. Written cancellation incurs no additional charges, but <strong className="text-black">no credit will be given for remaining prepaid time</strong> in the then-current billing period.
           </p>
           <p>
-            Upon cancellation (or on Client&apos;s written request), hosted websites and domain credentials/control will be made available as requested within no more than <strong className="text-on-surface">two (2) business weeks</strong>. Client is responsible for arranging successor hosting and DNS before the end of that window if uninterrupted uptime is required.
+            Upon cancellation (or on Client&apos;s written request), hosted websites and domain credentials/control will be made available as requested within no more than <strong className="text-black">two (2) business weeks</strong>. Client is responsible for arranging successor hosting and DNS before the end of that window if uninterrupted uptime is required.
           </p>
         </Section>
 
@@ -400,7 +404,7 @@ export function ContractDocument({ contract }: { contract: Contract }) {
 
         <Section number="10" title="Governing law">
           <p>
-            This Agreement is governed by the laws of <strong className="text-on-surface">Tennessee</strong>, without regard to conflict-of-law rules. The parties will first attempt in good faith to resolve disputes informally before pursuing formal remedies.
+            This Agreement is governed by the laws of <strong className="text-black">Tennessee</strong>, without regard to conflict-of-law rules. The parties will first attempt in good faith to resolve disputes informally before pursuing formal remedies.
           </p>
         </Section>
 
@@ -411,27 +415,27 @@ export function ContractDocument({ contract }: { contract: Contract }) {
         </Section>
       </div>
 
-      <div className="mt-6 grid gap-6 border-t border-outline-variant/40 pt-5 sm:grid-cols-2">
+      <div className="mt-6 grid gap-6 border-t border-neutral-300 pt-5 sm:grid-cols-2">
         <div>
-          <p className={labelClass}>Provider</p>
-          <p className="mt-3 font-body-sm text-body-sm text-on-surface-variant leading-relaxed">
-            Marking this contract ready on the portal is the Provider sign-off. {contract.provider_name}
+          <p className="font-label-tech text-[10px] leading-none tracking-wide text-neutral-600 uppercase">Provider</p>
+          <p className="mt-3 font-body-sm text-body-sm text-neutral-800 leading-relaxed">
+            Marking this contract ready on the portal is the Provider sign-off. <Fill>{contract.provider_name}</Fill>
           </p>
         </div>
         <div>
-          <p className={labelClass}>Client</p>
-          <p className="mt-3 font-body-sm text-body-sm text-on-surface-variant leading-relaxed">
-            Electronic acceptance on the portal is the signing method. The Client types their name and checks the acceptance box. The typed name and checkbox are the Client&apos;s signature. {clientSign}
+          <p className="font-label-tech text-[10px] leading-none tracking-wide text-neutral-600 uppercase">Client</p>
+          <p className="mt-3 font-body-sm text-body-sm text-neutral-800 leading-relaxed">
+            Electronic acceptance on the portal is the signing method. The Client types their name and checks the acceptance box. The typed name and checkbox are the Client&apos;s signature. <Fill>{clientSign}</Fill>
           </p>
           {contract.accepted_name && (
-            <p className="mt-3 font-body-sm text-body-sm text-on-surface">
-              Accepted by {contract.accepted_name}
-              {contract.accepted_at ? ` on ${formatAcceptedAt(contract.accepted_at)}` : ''}
+            <p className="mt-3 font-body-sm text-body-sm text-black">
+              Accepted by <Fill>{contract.accepted_name}</Fill>
+              {contract.accepted_at ? <> on <Fill>{formatAcceptedAt(contract.accepted_at)}</Fill></> : ''}
             </p>
           )}
         </div>
       </div>
-      <p className="mt-5 text-center font-body-sm text-body-sm text-on-surface-variant">
+      <p className="mt-5 text-center font-body-sm text-body-sm text-neutral-800">
         By signing, each party confirms they have read this Agreement, selected the checked preferences above, and agree to its terms. Electronic acceptance on the portal is the signing method. The Client&apos;s typed name and checkbox are the Client&apos;s signature.
       </p>
     </article>
@@ -644,18 +648,18 @@ export function ContractAcceptForm({
   }
 
   return (
-    <form className="border border-outline-variant/40 rounded p-space-sm flex flex-col gap-space-sm print:hidden" onSubmit={(event) => void submit(event)}>
-      {(formError ?? error) && <p className="font-body-sm text-body-sm text-on-surface-variant" role="alert">{formError ?? error}</p>}
-      <p className="font-body-sm text-body-sm text-on-surface-variant">Electronic acceptance on the portal is the signing method. Type your name and check the box. That typed name and checkbox are your signature.</p>
+    <form className="contract-accept border border-neutral-300 rounded p-space-sm flex flex-col gap-space-sm bg-white text-black print:hidden" onSubmit={(event) => void submit(event)}>
+      {(formError ?? error) && <p className="font-body-sm text-body-sm text-neutral-800" role="alert">{formError ?? error}</p>}
+      <p className="font-body-sm text-body-sm text-neutral-800">Electronic acceptance on the portal is the signing method. Type your name and check the box. That typed name and checkbox are your signature.</p>
       <div className="flex flex-col gap-1">
-        <label className={labelClass} htmlFor="contract-accept-name">Typed name</label>
-        <input id="contract-accept-name" required value={name} onChange={(event) => setName(event.target.value)} maxLength={120} autoComplete="name" className={fieldClass} />
+        <label className="font-label-tech text-[10px] leading-none tracking-wide text-neutral-600 uppercase" htmlFor="contract-accept-name">Typed name</label>
+        <input id="contract-accept-name" required value={name} onChange={(event) => setName(event.target.value)} maxLength={120} autoComplete="name" className="contract-accept-name w-full px-2.5 py-1.5 rounded font-body-sm text-body-sm text-black focus:outline-hidden focus:ring-2 focus:ring-neutral-800" />
       </div>
-      <label className="flex items-start gap-2 font-body-sm text-body-sm text-on-surface">
+      <label className="flex items-start gap-2 font-body-sm text-body-sm text-black">
         <input type="checkbox" checked={accepted} onChange={(event) => setAccepted(event.target.checked)} />
         I accept this agreement. My typed name and this checkbox are my signature.
       </label>
-      <button type="submit" disabled={saving} className={`${buttonClass} self-start`}>
+      <button type="submit" disabled={saving} className="px-3 py-1.5 rounded bg-neutral-900 text-white font-label-tech text-label-tech hover:bg-black transition-all disabled:opacity-70 self-start">
         {saving ? 'Saving...' : 'Accept contract'}
       </button>
     </form>
