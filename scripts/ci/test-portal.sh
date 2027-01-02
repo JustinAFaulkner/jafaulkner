@@ -29,12 +29,13 @@ fi
 php -l "$root/api/portal.php" >/dev/null
 php -l "$root/api/lib/portal_lib.php" >/dev/null
 php -l "$root/api/lib/portal_accounts.php" >/dev/null
+php -l "$root/api/lib/portal_contracts.php" >/dev/null
 
-if grep -n -E 'Access-Control-Allow-Origin|eval\(' "$root/api/portal.php" "$root/api/lib/portal_lib.php" "$root/api/lib/portal_accounts.php"; then
+if grep -n -E 'Access-Control-Allow-Origin|eval\(' "$root/api/portal.php" "$root/api/lib/portal_lib.php" "$root/api/lib/portal_accounts.php" "$root/api/lib/portal_contracts.php"; then
   echo "portal code allows every origin or evaluates input." >&2
   exit 1
 fi
-if grep -n -E 'rk_live_|sk_live_' "$root/api/portal.php" "$root/api/lib/portal_lib.php" "$root/api/lib/portal_accounts.php"; then
+if grep -n -E 'rk_live_|sk_live_' "$root/api/portal.php" "$root/api/lib/portal_lib.php" "$root/api/lib/portal_accounts.php" "$root/api/lib/portal_contracts.php"; then
   echo "portal code contains a live key." >&2
   exit 1
 fi
@@ -119,10 +120,14 @@ $dsn = sprintf("mysql:host=%s;port=%s;dbname=%s;charset=utf8mb4", getenv("PORTAL
 $pdo = new PDO($dsn, getenv("PORTAL_TEST_DB_USER"), getenv("PORTAL_TEST_DB_PASSWORD"), [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
 $sql = file_get_contents($argv[1]);
 $pdo->exec($sql);
+$pdo->exec(file_get_contents($argv[2]));
+$pdo->exec("SET FOREIGN_KEY_CHECKS=0");
+$pdo->exec("TRUNCATE TABLE portal_contracts");
 $pdo->exec("TRUNCATE TABLE portal_accounts");
+$pdo->exec("SET FOREIGN_KEY_CHECKS=1");
 $statement = $pdo->prepare("INSERT INTO portal_accounts (company_name, contact_name, contact_email, invoice_email, stripe_customer_id, status) VALUES (?, ?, ?, ?, ?, ?)");
 $statement->execute(["Client Co", "Client Person", "client@example.com", "client@example.com", "cus_client", "active"]);
-' "$root/api/schema/accounts.sql"
+' "$root/api/schema/accounts.sql" "$root/api/schema/contracts.sql"
 
 port=18180
 while [ "$port" -lt 18380 ]; do
@@ -408,11 +413,103 @@ expect 'client cannot read an account page' 403 'Forbidden'
 
 call GET - 'action=account&id=1' "$tmp/admin.headers"
 expect 'admin can open an account page' 200 'Client Co'
-if grep -q 'INV-0001' "$tmp/body" && grep -q 'Homepage refresh' "$tmp/body" && ! grep -q 'cus_client' "$tmp/body"; then
+if grep -q 'INV-0001' "$tmp/body" && grep -q 'Homepage refresh' "$tmp/body" && grep -q '"contracts":' "$tmp/body" && ! grep -q 'cus_client' "$tmp/body"; then
   pass 'account page lists that company invoices and hides the Stripe customer id'
 else
   fail 'account page lists that company invoices and hides the Stripe customer id'
   cat "$tmp/body" >&2 || true
+fi
+
+call GET - 'action=templates' "$tmp/admin.headers"
+expect 'admin can list contract templates' 200 'Website redesign agreement'
+if grep -q 'Tennessee' "$tmp/body" && grep -q '"refresh_cents":50000' "$tmp/body"; then
+  pass 'website redesign template keeps Tennessee and the default rates'
+else
+  fail 'website redesign template keeps Tennessee and the default rates'
+  cat "$tmp/body" >&2 || true
+fi
+
+call GET - 'action=templates' "$tmp/client.headers"
+expect 'client cannot list contract templates' 403 'Forbidden'
+
+cat > "$tmp/contract.json" <<'EOF'
+{"account_id":1,"template_id":"website-redesign","company_name":"Client Co","contact_name":"Client Person","contact_email":"client@example.com","provider_name":"Justin Faulkner","provider_email":"admin@example.com","effective_date":"2026-06-01","end_date":"2027-06-01","hosting":"provider","domain":"managed","project_payment":"upfront","refresh":"500.00","hosting_rate":"20.00","domain_rate":"5.00","hourly":"30.00"}
+EOF
+call POST "$tmp/contract.json" 'action=contract' "$tmp/client.headers"
+expect 'client cannot create a contract' 403 'Forbidden'
+
+call POST "$tmp/contract.json" 'action=contract' "$tmp/admin.headers"
+expect 'admin can create a draft contract' 200 '"status":"draft"'
+contract_id="$(php -r '
+$body = json_decode(file_get_contents($argv[1]), true);
+$id = is_array($body) ? ($body["contract"]["id"] ?? null) : null;
+if (!is_int($id) && !(is_string($id) && preg_match("/^[1-9][0-9]*$/", $id))) exit(1);
+echo $id;
+' "$tmp/body" || true)"
+if [ -n "$contract_id" ] && grep -q 'Tennessee' "$tmp/body" && grep -q 'Client Co' "$tmp/body"; then
+  pass 'draft contract snapshots the customer and Tennessee'
+else
+  fail 'draft contract snapshots the customer and Tennessee'
+  cat "$tmp/body" >&2 || true
+fi
+
+call GET - 'action=contracts' "$tmp/client.headers"
+expect 'client contract list hides drafts' 200 '"contracts":[]'
+
+if [ -n "$contract_id" ]; then
+  call GET - "action=contract&id=${contract_id}" "$tmp/client.headers"
+  expect 'client cannot read a draft contract' 404 'Not found'
+
+  php -r '
+  $payload = json_decode(file_get_contents($argv[1]), true);
+  $payload["id"] = (int) $argv[2];
+  $payload["hourly"] = "35.00";
+  file_put_contents($argv[3], json_encode($payload));
+  ' "$tmp/contract.json" "$contract_id" "$tmp/contract-edit.json"
+  call POST "$tmp/contract-edit.json" 'action=contract-update' "$tmp/admin.headers"
+  expect 'admin can edit a draft contract' 200 '"hourly_cents":3500'
+
+  printf '%s\n' "{\"id\":${contract_id}}" > "$tmp/contract-id.json"
+  call POST "$tmp/contract-id.json" 'action=contract-on' "$tmp/admin.headers"
+  expect 'admin can mark a draft contract active' 200 '"display_status":"active"'
+
+  call POST "$tmp/contract-edit.json" 'action=contract-update' "$tmp/admin.headers"
+  expect 'active contract cannot be modified' 409 'cannot be modified'
+
+  call GET - 'action=contracts' "$tmp/client.headers"
+  expect 'client can list an active contract' 200 'Website redesign agreement'
+  if grep -q '"display_status":"active"' "$tmp/body" && ! grep -q '"status":"paid"' "$tmp/body"; then
+    pass 'client contract list has no paid or unpaid status'
+  else
+    fail 'client contract list has no paid or unpaid status'
+    cat "$tmp/body" >&2 || true
+  fi
+
+  call GET - "action=contract&id=${contract_id}" "$tmp/client.headers"
+  expect 'client can read their active contract' 200 'Tennessee'
+
+  call GET - 'action=contracts&account=1' "$tmp/admin.headers"
+  expect 'admin can list contracts for a customer' 200 'Website redesign agreement'
+
+  cat > "$tmp/contract-ended.json" <<'EOF'
+{"account_id":1,"template_id":"website-redesign","effective_date":"2025-01-01","end_date":"2026-01-01","hosting":"self","domain":"self","project_payment":"on_delivery","refresh":"500.00","hosting_rate":"20.00","domain_rate":"5.00","hourly":"30.00"}
+EOF
+  call POST "$tmp/contract-ended.json" 'action=contract' "$tmp/admin.headers"
+  expect 'admin can draft a second contract for the same customer' 200 '"status":"draft"'
+  ended_id="$(php -r '
+  $body = json_decode(file_get_contents($argv[1]), true);
+  $id = is_array($body) ? ($body["contract"]["id"] ?? null) : null;
+  if (!is_int($id) && !(is_string($id) && preg_match("/^[1-9][0-9]*$/", $id))) exit(1);
+  echo $id;
+  ' "$tmp/body" || true)"
+  if [ -n "$ended_id" ]; then
+    printf '%s\n' "{\"id\":${ended_id}}" > "$tmp/ended-id.json"
+    call POST "$tmp/ended-id.json" 'action=contract-on' "$tmp/admin.headers"
+    expect 'a contract whose end date has arrived cannot be marked active' 400 'end date has arrived'
+  fi
+
+  call POST "$tmp/contract-id.json" 'action=contract-off' "$tmp/admin.headers"
+  expect 'admin can terminate an active contract' 200 '"status":"terminated"'
 fi
 
 call GET - 'action=accounts' "$tmp/admin.headers"
@@ -547,6 +644,12 @@ expect 'inactive filter shows the inactivated account' 200 'Client Co'
 
 call GET - 'action=account&id=1' "$tmp/admin.headers"
 expect 'admin can still open an inactive account page' 200 '"status":"inactive"'
+if [ -n "${contract_id:-}" ]; then
+  call GET - 'action=contracts&account=1' "$tmp/admin.headers"
+  expect 'admin can still list contracts after inactivation' 200 'Website redesign agreement'
+  call GET - "action=contract&id=${contract_id}" "$tmp/admin.headers"
+  expect 'admin can still read a contract after inactivation' 200 'Tennessee'
+fi
 
 : > "$fixture"
 call POST "$tmp/client.json" 'action=request-link'
@@ -559,6 +662,8 @@ fi
 
 call GET - 'action=session' "$tmp/client.headers"
 expect 'inactive account cookie is signed out' 200 '"authenticated":false'
+call GET - 'action=contracts' "$tmp/client.headers"
+expect 'inactive account cannot list contracts' 401 'Sign in required'
 
 : > "$fixture"
 call POST "$tmp/invoice.json" 'action=invoice' "$tmp/admin.headers"

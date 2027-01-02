@@ -37,7 +37,7 @@ createRoot(document.getElementById('root')!).render(
             {PortalPreviewPage && (
               <>
                 <Route path="/portal-preview/admin/*" element={<Suspense fallback={<PageFallback />}><PortalPreviewPage role="admin" /></Suspense>} />
-                <Route path="/portal-preview/client" element={<Suspense fallback={<PageFallback />}><PortalPreviewPage role="client" /></Suspense>} />
+                <Route path="/portal-preview/client/*" element={<Suspense fallback={<PageFallback />}><PortalPreviewPage role="client" /></Suspense>} />
               </>
             )}
           </Route>

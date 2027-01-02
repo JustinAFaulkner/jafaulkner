@@ -1,5 +1,15 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
+import {
+  ContractDocument,
+  ContractForm,
+  ContractPrintBar,
+  ContractTable,
+  draftFromAccount as contractDraftFromAccount,
+  draftFromContract,
+  type Contract,
+  type ContractDraft,
+} from './contractDocument'
 
 export type Role = 'admin' | 'client'
 
@@ -22,7 +32,7 @@ export type Invoice = {
   pdf_url: string | null
   customer_name: string | null
   lines: InvoiceLine[]
-  contract: boolean
+  contract?: boolean
 }
 
 export type QuotaPeriod = {
@@ -71,6 +81,13 @@ export type AdminView =
   | { kind: 'new-customer' }
   | { kind: 'company'; id: number }
   | { kind: 'new-invoice'; accountId: number | null }
+  | { kind: 'new-contract'; accountId: number }
+  | { kind: 'contract'; accountId: number; contractId: number }
+  | { kind: 'print-contracts'; accountId: number }
+
+export type ClientView =
+  | { kind: 'home' }
+  | { kind: 'contract'; contractId: number }
 
 type DraftLine = {
   description: string
@@ -154,8 +171,21 @@ export function adminViewFromPath(pathname: string, base: string, search = ''): 
     const accountId = Number(new URLSearchParams(search.startsWith('?') ? search.slice(1) : search).get('account'))
     return { kind: 'new-invoice', accountId: Number.isInteger(accountId) && accountId > 0 ? accountId : null }
   }
+  const printMatch = /^\/accounts\/([1-9][0-9]{0,9})\/contracts\/print$/.exec(rest)
+  if (printMatch) return { kind: 'print-contracts', accountId: Number(printMatch[1]) }
+  const newContract = /^\/accounts\/([1-9][0-9]{0,9})\/contracts\/new$/.exec(rest)
+  if (newContract) return { kind: 'new-contract', accountId: Number(newContract[1]) }
+  const contractMatch = /^\/accounts\/([1-9][0-9]{0,9})\/contracts\/([1-9][0-9]{0,9})$/.exec(rest)
+  if (contractMatch) return { kind: 'contract', accountId: Number(contractMatch[1]), contractId: Number(contractMatch[2]) }
   const match = /^\/accounts\/([1-9][0-9]{0,9})$/.exec(rest)
   if (match) return { kind: 'company', id: Number(match[1]) }
+  return { kind: 'home' }
+}
+
+export function clientViewFromPath(pathname: string, base: string): ClientView {
+  const rest = pathname.startsWith(base) ? pathname.slice(base.length).replace(/\/+$/, '') : ''
+  const match = /^\/contracts\/([1-9][0-9]{0,9})$/.exec(rest)
+  if (match) return { kind: 'contract', contractId: Number(match[1]) }
   return { kind: 'home' }
 }
 
@@ -304,9 +334,6 @@ function InvoiceLinks({ invoice, role }: { invoice: Invoice; role: Role }) {
   const pay = invoice.status === 'open' ? stripeHref(invoice.hosted_url) : null
   const view = stripeHref(invoice.hosted_url)
   const pdf = stripeHref(invoice.pdf_url)
-  const contract = invoice.contract && /^in_[A-Za-z0-9]+$/.test(invoice.id)
-    ? `/api/portal.php?action=contract&invoice=${encodeURIComponent(invoice.id)}`
-    : null
   return (
     <div className="flex flex-wrap gap-x-3 gap-y-1">
       {pay && (
@@ -322,11 +349,6 @@ function InvoiceLinks({ invoice, role }: { invoice: Invoice; role: Role }) {
       {pdf && (
         <a className="font-label-tech text-label-tech text-on-surface-variant hover:text-primary-fixed-dim" href={pdf} rel="noreferrer" target="_blank">
           PDF
-        </a>
-      )}
-      {contract && (
-        <a className="font-label-tech text-label-tech text-on-surface-variant hover:text-primary-fixed-dim" href={contract} rel="noreferrer" target="_blank">
-          Contract
         </a>
       )}
     </div>
@@ -408,24 +430,35 @@ function SessionBar({
 export function ClientDashboard({
   accountEmail,
   invoices,
+  contracts,
   truncated,
   error,
+  basePath,
   onSignOut,
 }: {
   accountEmail: string
   invoices: Invoice[]
+  contracts: Contract[]
   truncated: boolean
   error: string | null
+  basePath: string
   onSignOut: () => void
 }) {
   return (
     <div className="flex flex-col gap-space-md">
       <SessionBar role="client" accountEmail={accountEmail} quota={null} quotaNote={null} onSignOut={onSignOut} />
       {error && <p className="font-body-sm text-body-sm text-on-surface-variant" role="alert">{error}</p>}
-      <InvoiceTable invoices={invoices} role="client" />
-      {truncated && (
-        <p className="font-body-sm text-body-sm text-on-surface-variant">Showing the latest invoices.</p>
-      )}
+      <section className="flex flex-col gap-1.5">
+        <h2 className="font-label-tech text-label-tech text-on-surface-variant uppercase">Contracts</h2>
+        <ContractTable contracts={contracts} empty="No contracts yet." viewHref={(contract) => `${basePath}/contracts/${contract.id}`} />
+      </section>
+      <section className="flex flex-col gap-1.5">
+        <h2 className="font-label-tech text-label-tech text-on-surface-variant uppercase">Invoices</h2>
+        <InvoiceTable invoices={invoices} role="client" />
+        {truncated && (
+          <p className="font-body-sm text-body-sm text-on-surface-variant">Showing the latest invoices.</p>
+        )}
+      </section>
     </div>
   )
 }
@@ -522,6 +555,7 @@ export function AdminHome({
 export function CompanyPage({
   account,
   invoices,
+  contracts,
   invoicesError,
   loading = false,
   savingAccount,
@@ -533,6 +567,7 @@ export function CompanyPage({
 }: {
   account: Account | null
   invoices: Invoice[]
+  contracts: Contract[]
   invoicesError: string | null
   loading?: boolean
   savingAccount: boolean
@@ -581,9 +616,17 @@ export function CompanyPage({
     <div className="flex flex-col gap-space-md">
       <div className="flex flex-wrap items-center justify-between gap-space-sm">
         <Link to={basePath} className={ghostClass}>Back to accounts</Link>
-        {account.status === 'active' && (
-          <Link to={`${basePath}/invoices/new?account=${account.id}`} className={buttonClass}>New invoice</Link>
-        )}
+        <div className="flex flex-wrap gap-2">
+          {account.status === 'active' && (
+            <>
+              <Link to={`${basePath}/accounts/${account.id}/contracts/new`} className={buttonClass}>New contract</Link>
+              <Link to={`${basePath}/invoices/new?account=${account.id}`} className={buttonClass}>New invoice</Link>
+            </>
+          )}
+          {contracts.length > 0 && (
+            <Link to={`${basePath}/accounts/${account.id}/contracts/print`} className={buttonClass}>Print contracts</Link>
+          )}
+        </div>
       </div>
       <div className="flex flex-wrap items-baseline justify-between gap-space-sm">
         <h2 className="font-headline-sm text-headline-sm text-on-surface">{account.company_name}</h2>
@@ -609,6 +652,14 @@ export function CompanyPage({
           )}
         </div>
       </form>
+      <section className="flex flex-col gap-1.5">
+        <h3 className="font-label-tech text-label-tech text-on-surface-variant uppercase">Contracts</h3>
+        <ContractTable
+          contracts={contracts}
+          empty="No contracts yet."
+          viewHref={(contract) => `${basePath}/accounts/${account.id}/contracts/${contract.id}`}
+        />
+      </section>
       <section className="flex flex-col gap-1.5">
         <h3 className="font-label-tech text-label-tech text-on-surface-variant uppercase">Last 5 invoices</h3>
         {invoicesError ? (
@@ -780,6 +831,201 @@ export function NewInvoiceForm({
           {creating ? 'Sending...' : 'Send invoice'}
         </button>
       </form>
+    </div>
+  )
+}
+
+export function NewContractPage({
+  account,
+  saving,
+  error,
+  basePath,
+  providerEmail,
+  onCreate,
+}: {
+  account: Account | null
+  saving: boolean
+  error: string | null
+  basePath: string
+  providerEmail: string
+  onCreate: (accountId: number, draft: ContractDraft) => Promise<Contract | null>
+}) {
+  const [draft, setDraft] = useState<ContractDraft | null>(null)
+
+  useEffect(() => {
+    if (account) setDraft(contractDraftFromAccount(account, providerEmail))
+  }, [account, providerEmail])
+
+  if (!account || !draft) {
+    return (
+      <div className="flex flex-col gap-space-sm">
+        <Link to={basePath} className={ghostClass}>Back to accounts</Link>
+        <p className="font-body-sm text-body-sm text-on-surface-variant">{error ?? 'That company is not available.'}</p>
+      </div>
+    )
+  }
+
+  return (
+    <div className="flex flex-col gap-space-md max-w-3xl">
+      <Link to={`${basePath}/accounts/${account.id}`} className={ghostClass}>Back to {account.company_name}</Link>
+      <h2 className="font-headline-sm text-headline-sm text-on-surface">New contract</h2>
+      <p className="font-body-sm text-body-sm text-on-surface-variant">Starts from the website redesign agreement. The contract stays a draft until you mark it active. Company name, contact name, and contact email are filled from the customer record.</p>
+      {account.status !== 'active' && (
+        <p className="font-body-sm text-body-sm text-on-surface-variant" role="alert">Only an active account can receive a new contract.</p>
+      )}
+      <ContractForm
+        draft={draft}
+        saving={saving}
+        error={error}
+        submitLabel="Save draft"
+        onChange={setDraft}
+        onSubmit={async (next) => {
+          await onCreate(account.id, next)
+        }}
+      />
+    </div>
+  )
+}
+
+export function ContractManagePage({
+  account,
+  contract,
+  loading = false,
+  saving,
+  error,
+  notice,
+  basePath,
+  client = false,
+  onSave,
+  onActivate,
+  onTerminate,
+}: {
+  account: Account | null
+  contract: Contract | null
+  loading?: boolean
+  saving: boolean
+  error: string | null
+  notice: string | null
+  basePath: string
+  client?: boolean
+  onSave?: (id: number, draft: ContractDraft) => Promise<boolean>
+  onActivate?: (id: number) => Promise<boolean>
+  onTerminate?: (id: number) => Promise<boolean>
+}) {
+  const [draft, setDraft] = useState<ContractDraft | null>(null)
+
+  useEffect(() => {
+    if (contract) setDraft(draftFromContract(contract))
+  }, [contract])
+
+  if (loading) {
+    return <p className="font-label-tech text-label-tech text-outline">Loading...</p>
+  }
+
+  if (!contract) {
+    return (
+      <div className="flex flex-col gap-space-sm">
+        <Link to={client ? basePath : (account ? `${basePath}/accounts/${account.id}` : basePath)} className={ghostClass}>
+          {client ? 'Back to contracts' : 'Back to company'}
+        </Link>
+        <p className="font-body-sm text-body-sm text-on-surface-variant">{error ?? 'That contract is not available.'}</p>
+      </div>
+    )
+  }
+
+  const editable = !client && contract.status === 'draft' && draft && onSave
+  return (
+    <div className="flex flex-col gap-space-md">
+      <div className="flex flex-wrap items-center justify-between gap-space-sm print:hidden">
+        <Link to={client ? basePath : `${basePath}/accounts/${contract.account_id}`} className={ghostClass}>
+          {client ? 'Back to contracts' : 'Back to company'}
+        </Link>
+        <ContractPrintBar onPrint={() => window.print()} />
+      </div>
+      {error && <p className="font-body-sm text-body-sm text-on-surface-variant print:hidden" role="alert">{error}</p>}
+      {notice && <p className="font-body-sm text-body-sm text-tertiary print:hidden" role="status">{notice}</p>}
+      {editable ? (
+        <>
+          <h2 className="font-headline-sm text-headline-sm text-on-surface print:hidden">Edit draft contract</h2>
+          <p className="font-body-sm text-body-sm text-on-surface-variant print:hidden">Draft contracts can be edited before activation. Once active, terminate this contract and start a new one.</p>
+          <div className="print:hidden">
+            <ContractForm
+              draft={draft}
+              saving={saving}
+              error={error}
+              submitLabel="Save draft"
+              onChange={setDraft}
+              onSubmit={async (next) => {
+                await onSave(contract.id, next)
+              }}
+            />
+          </div>
+          {onActivate && (
+            <button type="button" disabled={saving} className={`${buttonClass} self-start print:hidden`} onClick={() => void onActivate(contract.id)}>
+              Mark active
+            </button>
+          )}
+          <div className="hidden print:block">
+            <ContractDocument contract={contract} />
+          </div>
+        </>
+      ) : (
+        <>
+          {!client && contract.status === 'active' && onTerminate && (
+            <button type="button" disabled={saving} className={`${ghostClass} self-start print:hidden`} onClick={() => void onTerminate(contract.id)}>
+              Terminate
+            </button>
+          )}
+          {!client && contract.status !== 'draft' && (
+            <p className="font-body-sm text-body-sm text-on-surface-variant print:hidden">Once active, a contract cannot be modified. Terminate it and start a new one.</p>
+          )}
+          <ContractDocument contract={contract} />
+        </>
+      )}
+    </div>
+  )
+}
+
+export function ContractPrintAllPage({
+  account,
+  contracts,
+  loading = false,
+  error,
+  basePath,
+}: {
+  account: Account | null
+  contracts: Contract[]
+  loading?: boolean
+  error: string | null
+  basePath: string
+}) {
+  if (loading) {
+    return <p className="font-label-tech text-label-tech text-outline">Loading...</p>
+  }
+  if (!account) {
+    return (
+      <div className="flex flex-col gap-space-sm">
+        <Link to={basePath} className={ghostClass}>Back to accounts</Link>
+        <p className="font-body-sm text-body-sm text-on-surface-variant">{error ?? 'That company is not available.'}</p>
+      </div>
+    )
+  }
+  return (
+    <div className="flex flex-col gap-space-md">
+      <div className="flex flex-wrap items-center justify-between gap-space-sm print:hidden">
+        <Link to={`${basePath}/accounts/${account.id}`} className={ghostClass}>Back to {account.company_name}</Link>
+        <ContractPrintBar onPrint={() => window.print()} />
+      </div>
+      <h2 className="font-headline-sm text-headline-sm text-on-surface print:hidden">Printable contracts</h2>
+      {contracts.length === 0 ? (
+        <p className="font-body-sm text-body-sm text-on-surface-variant">No contracts yet.</p>
+      ) : (
+        contracts.map((contract) => (
+          <div key={contract.id} className="break-after-page">
+            <ContractDocument contract={contract} />
+          </div>
+        ))
+      )}
     </div>
   )
 }

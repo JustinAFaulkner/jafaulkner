@@ -105,6 +105,14 @@ check(isset(portal_account_input([
 ], 'admin@example.com')['error']), 'admin email cannot be a client sign-in email');
 check(portal_db_settings([]) === null, 'missing database settings are rejected');
 check(portal_account_id(0) === null && portal_account_id(4) === 4, 'account id must be a positive integer');
+check(portal_date('2026-02-29') === null, 'an impossible date is rejected');
+check(portal_date('2026-06-01') === '2026-06-01', 'an ISO date is accepted');
+check(portal_rate_cents('20.00') === 2000 && portal_rate_cents('0') === 0, 'contract rates may be zero or dollars');
+check(portal_rate_cents('20.999') === null, 'a contract rate with three decimals is rejected');
+check(portal_contract_display_status(['status' => 'draft', 'end_date' => '2020-01-01'], '2026-01-01') === 'draft', 'a draft stays a draft after its end date');
+check(portal_contract_display_status(['status' => 'active', 'end_date' => '2026-01-02'], '2026-01-01') === 'active', 'an active contract stays active before the end date');
+check(portal_contract_display_status(['status' => 'active', 'end_date' => '2026-01-01'], '2026-01-01') === 'ended', 'an active contract is not active on the end date');
+check(portal_contract_template('website-redesign')['governing_law'] === 'Tennessee', 'the website redesign template fixes Tennessee');
 
 file_put_contents($contracts . DIRECTORY_SEPARATOR . 'cus_ok.pdf', '%PDF-1.4');
 $contract = portal_contract_file($contracts, 'cus_ok');

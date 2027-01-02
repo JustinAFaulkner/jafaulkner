@@ -20,7 +20,8 @@
 // A contract file is named with the Stripe customer id: cus_abc123.pdf
 //
 // PORTAL_DB_* is the MySQL or MariaDB database for company accounts.
-// Create the database in the host panel, then apply api/schema/accounts.sql.
+// Create the database in the host panel, then apply api/schema/accounts.sql
+// and api/schema/contracts.sql.
 // Leave these empty only in the example file. A live portal with a missing
 // or unreachable database returns an error and does not fall back to files
 // or Stripe-only accounts. Dev and production use different databases.

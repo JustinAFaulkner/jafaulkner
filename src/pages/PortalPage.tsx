@@ -4,10 +4,14 @@ import {
   AdminHome,
   ClientDashboard,
   CompanyPage,
+  ContractManagePage,
+  ContractPrintAllPage,
+  NewContractPage,
   NewCustomerForm,
   NewInvoiceForm,
   PortalShell,
   adminViewFromPath,
+  clientViewFromPath,
   type Account,
   type AccountDraft,
   type AccountStatus,
@@ -17,6 +21,7 @@ import {
   type QuotaPeriod,
   type Role,
 } from './portalView'
+import type { Contract, ContractDraft } from './contractDocument'
 
 const fieldClass =
   'w-full bg-surface-container-lowest text-on-surface px-space-md py-3 rounded font-body-md text-body-md focus:outline-hidden focus:ring-2 focus:ring-primary focus:bg-surface transition-all placeholder:text-outline/60'
@@ -97,12 +102,17 @@ export function PortalPage() {
   const [email, setEmail] = useState('')
   const [companyUrl, setCompanyUrl] = useState('')
   const [invoices, setInvoices] = useState<Invoice[]>([])
+  const [contracts, setContracts] = useState<Contract[]>([])
   const [truncated, setTruncated] = useState(false)
   const [accounts, setAccounts] = useState<Account[]>([])
   const [company, setCompany] = useState<Account | null>(null)
   const [companyInvoices, setCompanyInvoices] = useState<Invoice[]>([])
+  const [companyContracts, setCompanyContracts] = useState<Contract[]>([])
   const [companyError, setCompanyError] = useState<string | null>(null)
   const [companyLoading, setCompanyLoading] = useState(false)
+  const [openContract, setOpenContract] = useState<Contract | null>(null)
+  const [contractLoading, setContractLoading] = useState(false)
+  const [savingContract, setSavingContract] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
   const [sending, setSending] = useState(false)
@@ -112,7 +122,17 @@ export function PortalPage() {
   const [quotaNote, setQuotaNote] = useState<string | null>(null)
 
   const adminView = adminViewFromPath(location.pathname, '/portal', location.search)
-  const companyId = adminView.kind === 'company' ? adminView.id : null
+  const clientView = clientViewFromPath(location.pathname, '/portal')
+  const companyId = adminView.kind === 'company'
+    ? adminView.id
+    : adminView.kind === 'new-contract' || adminView.kind === 'contract' || adminView.kind === 'print-contracts'
+      ? adminView.accountId
+      : null
+  const openContractId = role === 'admin' && adminView.kind === 'contract'
+    ? adminView.contractId
+    : role === 'client' && clientView.kind === 'contract'
+      ? clientView.contractId
+      : null
 
   useEffect(() => {
     setNotice(null)
@@ -167,6 +187,17 @@ export function PortalPage() {
       return true
     }
 
+    async function loadContracts(): Promise<void> {
+      const response = await fetch('/api/portal.php?action=contracts', { credentials: 'same-origin' })
+      const data = await readJson(response)
+      if (cancelled) return
+      if (!response.ok || !data || !Array.isArray(data.contracts)) {
+        setError(errorText(data, 'Contracts are unavailable right now.'))
+        return
+      }
+      setContracts(data.contracts as Contract[])
+    }
+
     async function loadAccounts(): Promise<void> {
       const response = await fetch('/api/portal.php?action=accounts&status=all', { credentials: 'same-origin' })
       const data = await readJson(response)
@@ -218,6 +249,9 @@ export function PortalPage() {
         if (data.role === 'admin' || data.role === 'client') setRole(data.role)
         if (typeof data.email === 'string') setAccountEmail(data.email)
         const signedIn = await loadInvoices()
+        if (signedIn && data.role === 'client') {
+          await loadContracts()
+        }
         if (signedIn && data.role === 'admin') {
           await loadAccounts()
           await loadQuota()
@@ -237,6 +271,7 @@ export function PortalPage() {
     if (phase !== 'ready' || role !== 'admin' || companyId === null) {
       setCompany(null)
       setCompanyInvoices([])
+      setCompanyContracts([])
       setCompanyError(null)
       setCompanyLoading(false)
       return
@@ -250,12 +285,14 @@ export function PortalPage() {
       if (!response.ok || !data || data.ok !== true || !data.account || typeof data.account !== 'object') {
         setCompany(null)
         setCompanyInvoices([])
+        setCompanyContracts([])
         setCompanyError(errorText(data, 'That company is not available.'))
         setCompanyLoading(false)
         return
       }
       setCompany(data.account as Account)
       setCompanyInvoices(Array.isArray(data.invoices) ? data.invoices as Invoice[] : [])
+      setCompanyContracts(Array.isArray(data.contracts) ? data.contracts as Contract[] : [])
       setCompanyError(null)
       setCompanyLoading(false)
     }
@@ -270,6 +307,39 @@ export function PortalPage() {
       cancelled = true
     }
   }, [phase, role, companyId])
+
+  useEffect(() => {
+    if (phase !== 'ready' || openContractId === null) {
+      setOpenContract(null)
+      setContractLoading(false)
+      return
+    }
+    let cancelled = false
+    setContractLoading(true)
+    async function loadContract() {
+      const response = await fetch(`/api/portal.php?action=contract&id=${openContractId}`, { credentials: 'same-origin' })
+      const data = await readJson(response)
+      if (cancelled) return
+      if (!response.ok || !data || data.ok !== true || !data.contract || typeof data.contract !== 'object') {
+        setOpenContract(null)
+        setError(errorText(data, 'That contract is not available.'))
+        setContractLoading(false)
+        return
+      }
+      setOpenContract(data.contract as Contract)
+      setContractLoading(false)
+    }
+    void loadContract().catch(() => {
+      if (!cancelled) {
+        setOpenContract(null)
+        setError('That contract is not available.')
+        setContractLoading(false)
+      }
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [phase, openContractId])
 
   async function requestLink(event: React.FormEvent) {
     event.preventDefault()
@@ -310,9 +380,12 @@ export function PortalPage() {
     setRole(null)
     setAccountEmail('')
     setInvoices([])
+    setContracts([])
     setAccounts([])
     setCompany(null)
     setCompanyInvoices([])
+    setCompanyContracts([])
+    setOpenContract(null)
     setNotice(null)
     setQuota(null)
     setQuotaNote(null)
@@ -334,7 +407,118 @@ export function PortalPage() {
     if (response.ok && data && data.ok === true && data.account && typeof data.account === 'object') {
       setCompany(data.account as Account)
       setCompanyInvoices(Array.isArray(data.invoices) ? data.invoices as Invoice[] : [])
+      setCompanyContracts(Array.isArray(data.contracts) ? data.contracts as Contract[] : [])
       setCompanyError(null)
+    }
+  }
+
+  function contractPayload(accountId: number, draft: ContractDraft) {
+    return {
+      account_id: accountId,
+      template_id: draft.template_id,
+      company_name: draft.company_name.trim(),
+      contact_name: draft.contact_name.trim(),
+      contact_email: draft.contact_email.trim(),
+      provider_name: draft.provider_name.trim(),
+      provider_email: draft.provider_email.trim(),
+      effective_date: draft.effective_date,
+      end_date: draft.end_date,
+      hosting: draft.hosting,
+      domain: draft.domain,
+      project_payment: draft.project_payment,
+      refresh: draft.refresh.trim(),
+      hosting_rate: draft.hosting_rate.trim(),
+      domain_rate: draft.domain_rate.trim(),
+      hourly: draft.hourly.trim(),
+    }
+  }
+
+  async function createContract(accountId: number, draft: ContractDraft): Promise<Contract | null> {
+    if (savingContract) return null
+    setError(null)
+    setNotice(null)
+    setSavingContract(true)
+    try {
+      const response = await fetch('/api/portal.php?action=contract', {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(contractPayload(accountId, draft)),
+      })
+      const data = await readJson(response)
+      if (!response.ok || data?.ok !== true || !data.contract || typeof data.contract !== 'object') {
+        setError(errorText(data, 'The contract was not saved.'))
+        return null
+      }
+      const created = data.contract as Contract
+      setNotice('The draft contract was saved.')
+      await refreshCompany(accountId)
+      navigate(`/portal/accounts/${accountId}/contracts/${created.id}`)
+      return created
+    } catch {
+      setError('The contract was not saved.')
+      return null
+    } finally {
+      setSavingContract(false)
+    }
+  }
+
+  async function updateContract(id: number, draft: ContractDraft): Promise<boolean> {
+    if (savingContract || !openContract) return false
+    setError(null)
+    setNotice(null)
+    setSavingContract(true)
+    try {
+      const response = await fetch('/api/portal.php?action=contract-update', {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id, ...contractPayload(openContract.account_id, draft) }),
+      })
+      const data = await readJson(response)
+      if (!response.ok || data?.ok !== true || !data.contract || typeof data.contract !== 'object') {
+        setError(errorText(data, 'The contract was not saved.'))
+        return false
+      }
+      setOpenContract(data.contract as Contract)
+      setNotice('The draft contract was updated.')
+      await refreshCompany(openContract.account_id)
+      return true
+    } catch {
+      setError('The contract was not saved.')
+      return false
+    } finally {
+      setSavingContract(false)
+    }
+  }
+
+  async function setContractStatus(id: number, action: 'contract-on' | 'contract-off'): Promise<boolean> {
+    if (savingContract) return false
+    setError(null)
+    setNotice(null)
+    setSavingContract(true)
+    try {
+      const response = await fetch(`/api/portal.php?action=${action}`, {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id }),
+      })
+      const data = await readJson(response)
+      if (!response.ok || data?.ok !== true || !data.contract || typeof data.contract !== 'object') {
+        setError(errorText(data, 'The contract status was not saved.'))
+        return false
+      }
+      const next = data.contract as Contract
+      setOpenContract(next)
+      setNotice(action === 'contract-on' ? 'The contract was marked active.' : 'The contract was terminated.')
+      await refreshCompany(next.account_id)
+      return true
+    } catch {
+      setError('The contract status was not saved.')
+      return false
+    } finally {
+      setSavingContract(false)
     }
   }
 
@@ -500,13 +684,28 @@ export function PortalPage() {
           </div>
         )}
 
-        {signedIn && role === 'client' && (
+        {signedIn && role === 'client' && clientView.kind === 'home' && (
           <ClientDashboard
             accountEmail={accountEmail}
             invoices={invoices}
+            contracts={contracts}
             truncated={truncated}
             error={error}
+            basePath="/portal"
             onSignOut={() => void logout()}
+          />
+        )}
+
+        {signedIn && role === 'client' && clientView.kind === 'contract' && (
+          <ContractManagePage
+            account={null}
+            contract={openContract}
+            loading={contractLoading}
+            saving={false}
+            error={error}
+            notice={null}
+            basePath="/portal"
+            client
           />
         )}
 
@@ -527,6 +726,7 @@ export function PortalPage() {
           <CompanyPage
             account={company}
             invoices={companyInvoices}
+            contracts={companyContracts}
             invoicesError={companyError}
             loading={companyLoading}
             savingAccount={savingAccount}
@@ -535,6 +735,42 @@ export function PortalPage() {
             basePath="/portal"
             onUpdateAccount={updateAccount}
             onSetAccountStatus={setAccountStatus}
+          />
+        )}
+
+        {signedIn && role === 'admin' && adminView.kind === 'new-contract' && (
+          <NewContractPage
+            account={company}
+            saving={savingContract}
+            error={error ?? companyError}
+            basePath="/portal"
+            providerEmail={accountEmail}
+            onCreate={createContract}
+          />
+        )}
+
+        {signedIn && role === 'admin' && adminView.kind === 'contract' && (
+          <ContractManagePage
+            account={company}
+            contract={openContract}
+            loading={contractLoading || companyLoading}
+            saving={savingContract}
+            error={error}
+            notice={notice}
+            basePath="/portal"
+            onSave={updateContract}
+            onActivate={(id) => setContractStatus(id, 'contract-on')}
+            onTerminate={(id) => setContractStatus(id, 'contract-off')}
+          />
+        )}
+
+        {signedIn && role === 'admin' && adminView.kind === 'print-contracts' && (
+          <ContractPrintAllPage
+            account={company}
+            contracts={companyContracts}
+            loading={companyLoading}
+            error={companyError}
+            basePath="/portal"
           />
         )}
 
