@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import {
   AdminHome,
@@ -16,6 +16,7 @@ import {
   type AccountDraft,
   type AccountStatus,
   type EmailQuota,
+  type ContractInvoiceLine,
   type Invoice,
   type InvoiceDraft,
   type QuotaPeriod,
@@ -120,6 +121,9 @@ export function PortalPage() {
   const [savingAccount, setSavingAccount] = useState(false)
   const [quota, setQuota] = useState<EmailQuota | null>(null)
   const [quotaNote, setQuotaNote] = useState<string | null>(null)
+  const [invoiceAccountId, setInvoiceAccountId] = useState<number | null>(null)
+  const [contractLines, setContractLines] = useState<ContractInvoiceLine[]>([])
+  const [contractLinesLoading, setContractLinesLoading] = useState(false)
 
   const adminView = adminViewFromPath(location.pathname, '/portal', location.search)
   const clientView = clientViewFromPath(location.pathname, '/portal')
@@ -133,6 +137,13 @@ export function PortalPage() {
     : role === 'client' && clientView.kind === 'contract'
       ? clientView.contractId
       : null
+  const copyInvoiceId = role === 'admin' && adminView.kind === 'new-invoice' ? adminView.copyId : null
+  const copyInvoice = copyInvoiceId
+    ? invoices.find((invoice) => invoice.id === copyInvoiceId)
+      ?? companyInvoices.find((invoice) => invoice.id === copyInvoiceId)
+      ?? null
+    : null
+  const copyMissing = copyInvoiceId !== null && copyInvoice === null && phase === 'ready'
 
   useEffect(() => {
     setNotice(null)
@@ -307,6 +318,41 @@ export function PortalPage() {
       cancelled = true
     }
   }, [phase, role, companyId])
+
+  useEffect(() => {
+    if (phase !== 'ready' || role !== 'admin' || adminView.kind !== 'new-invoice' || invoiceAccountId === null) {
+      setContractLines([])
+      setContractLinesLoading(false)
+      return
+    }
+    let cancelled = false
+    setContractLinesLoading(true)
+    async function loadContractLines() {
+      const response = await fetch(`/api/portal.php?action=invoice-lines&account=${invoiceAccountId}`, { credentials: 'same-origin' })
+      const data = await readJson(response)
+      if (cancelled) return
+      if (!response.ok || !data || data.ok !== true || !Array.isArray(data.lines)) {
+        setContractLines([])
+        setContractLinesLoading(false)
+        return
+      }
+      setContractLines(data.lines as ContractInvoiceLine[])
+      setContractLinesLoading(false)
+    }
+    void loadContractLines().catch(() => {
+      if (!cancelled) {
+        setContractLines([])
+        setContractLinesLoading(false)
+      }
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [phase, role, adminView.kind, invoiceAccountId])
+
+  const handleInvoiceAccountId = useCallback((accountId: number | null) => {
+    setInvoiceAccountId(accountId)
+  }, [])
 
   useEffect(() => {
     if (phase !== 'ready' || openContractId === null) {
@@ -790,7 +836,12 @@ export function PortalPage() {
             error={error}
             notice={notice}
             initialAccountId={adminView.accountId}
+            copyInvoice={copyInvoice}
+            copyMissing={copyMissing}
+            contractLines={contractLines}
+            contractLinesLoading={contractLinesLoading}
             basePath="/portal"
+            onAccountIdChange={handleInvoiceAccountId}
             onCreateInvoice={createInvoice}
           />
         )}

@@ -95,6 +95,86 @@ function portal_contract_id(mixed $value): ?int
     return portal_account_id($value);
 }
 
+function portal_invoice_amount(int $cents): ?string
+{
+    if ($cents < 100 || $cents > PORTAL_MAX_CENTS) {
+        return null;
+    }
+    return number_format($cents / 100, 2, '.', '');
+}
+
+function portal_current_contract(array $contracts): ?array
+{
+    $best = null;
+    foreach ($contracts as $contract) {
+        if (!is_array($contract)) {
+            continue;
+        }
+        $view = isset($contract['display_status']) ? $contract : portal_contract_view($contract);
+        if ($view === null || ($view['display_status'] ?? '') !== 'active') {
+            continue;
+        }
+        if ($best === null) {
+            $best = $view;
+            continue;
+        }
+        $bestDate = is_string($best['effective_date'] ?? null) ? $best['effective_date'] : '';
+        $nextDate = is_string($view['effective_date'] ?? null) ? $view['effective_date'] : '';
+        $bestId = is_int($best['id'] ?? null) ? $best['id'] : 0;
+        $nextId = is_int($view['id'] ?? null) ? $view['id'] : 0;
+        if ($nextDate > $bestDate || ($nextDate === $bestDate && $nextId > $bestId)) {
+            $best = $view;
+        }
+    }
+    return $best;
+}
+
+function portal_contract_invoice_lines(array $contract): array
+{
+    $lines = [];
+    $refresh = portal_invoice_amount(is_int($contract['refresh_cents'] ?? null) ? $contract['refresh_cents'] : (int) ($contract['refresh_cents'] ?? 0));
+    if ($refresh !== null) {
+        $lines[] = [
+            'key' => 'refresh',
+            'description' => 'Website refresh',
+            'quantity' => 1,
+            'amount' => $refresh,
+        ];
+    }
+    if (($contract['hosting'] ?? '') === 'provider') {
+        $hosting = portal_invoice_amount(is_int($contract['hosting_cents'] ?? null) ? $contract['hosting_cents'] : (int) ($contract['hosting_cents'] ?? 0));
+        if ($hosting !== null) {
+            $lines[] = [
+                'key' => 'hosting',
+                'description' => 'Hosting',
+                'quantity' => 1,
+                'amount' => $hosting,
+            ];
+        }
+    }
+    if (($contract['domain'] ?? '') === 'managed') {
+        $domain = portal_invoice_amount(is_int($contract['domain_cents'] ?? null) ? $contract['domain_cents'] : (int) ($contract['domain_cents'] ?? 0));
+        if ($domain !== null) {
+            $lines[] = [
+                'key' => 'domain',
+                'description' => 'Domain management',
+                'quantity' => 1,
+                'amount' => $domain,
+            ];
+        }
+    }
+    $hourly = portal_invoice_amount(is_int($contract['hourly_cents'] ?? null) ? $contract['hourly_cents'] : (int) ($contract['hourly_cents'] ?? 0));
+    if ($hourly !== null) {
+        $lines[] = [
+            'key' => 'hourly',
+            'description' => 'Additional work',
+            'quantity' => 1,
+            'amount' => $hourly,
+        ];
+    }
+    return $lines;
+}
+
 function portal_contract_select_sql(): string
 {
     return 'SELECT id, account_id, template_id, status, company_name, contact_name, contact_email, provider_name, provider_email, effective_date, end_date, governing_law, hosting, domain_choice, project_payment, refresh_cents, hosting_cents, domain_cents, hourly_cents FROM portal_contracts';

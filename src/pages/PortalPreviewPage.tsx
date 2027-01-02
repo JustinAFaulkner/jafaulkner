@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import {
   AdminHome,
@@ -17,6 +17,7 @@ import {
   type AccountDraft,
   type AccountStatus,
   type EmailQuota,
+  type ContractInvoiceLine,
   type Invoice,
   type InvoiceDraft,
   type Role,
@@ -68,11 +69,31 @@ function previewInvoice(partial: Partial<Invoice> & Pick<Invoice, 'id' | 'number
     currency: 'usd',
     amount_due: partial.status === 'paid' ? 0 : partial.total,
     due_date: partial.created + 1209600,
+    days_until_due: 14,
+    memo: 'Monthly services',
     hosted_url: `https://invoice.stripe.com/i/acct_preview/${partial.id}`,
     pdf_url: `https://pay.stripe.com/invoice/acct_preview/${partial.id}`,
-    lines: [{ description: 'Project work', quantity: 1, amount: partial.total }],
+    lines: [{ description: 'Project work', quantity: 1, amount: partial.total, unit_amount: partial.total }],
     ...partial,
   }
+}
+
+function previewContractLines(contract: Contract | undefined): ContractInvoiceLine[] {
+  if (!contract || contract.display_status !== 'active') return []
+  const lines: ContractInvoiceLine[] = []
+  if (contract.refresh_cents >= 100) {
+    lines.push({ key: 'refresh', description: 'Website refresh', quantity: 1, amount: (contract.refresh_cents / 100).toFixed(2) })
+  }
+  if (contract.hosting === 'provider' && contract.hosting_cents >= 100) {
+    lines.push({ key: 'hosting', description: 'Hosting', quantity: 1, amount: (contract.hosting_cents / 100).toFixed(2) })
+  }
+  if (contract.domain === 'managed' && contract.domain_cents >= 100) {
+    lines.push({ key: 'domain', description: 'Domain management', quantity: 1, amount: (contract.domain_cents / 100).toFixed(2) })
+  }
+  if (contract.hourly_cents >= 100) {
+    lines.push({ key: 'hourly', description: 'Additional work', quantity: 1, amount: (contract.hourly_cents / 100).toFixed(2) })
+  }
+  return lines
 }
 
 function previewContract(partial: Partial<Contract> & Pick<Contract, 'id' | 'account_id' | 'status' | 'effective_date' | 'end_date'>): Contract {
@@ -104,8 +125,8 @@ const previewNow = Math.floor(Date.now() / 1000)
 
 const seedInvoices: Record<number, Invoice[]> = {
   1: [
-    previewInvoice({ id: 'in_preview7', number: 'INV-1052', status: 'open', total: 75000, customer_name: 'Northwind Studio', created: previewNow, due_date: previewNow + 1209600, lines: [{ description: 'Retainer', quantity: 1, amount: 75000 }] }),
-    previewInvoice({ id: 'in_preview6', number: 'INV-1048', status: 'open', total: 90000, customer_name: 'Northwind Studio', created: 1796000000, lines: [{ description: 'Homepage refresh', quantity: 1, amount: 90000 }] }),
+    previewInvoice({ id: 'in_preview7', number: 'INV-1052', status: 'open', total: 75000, customer_name: 'Northwind Studio', created: previewNow, due_date: previewNow + 1209600, lines: [{ description: 'Retainer', quantity: 1, amount: 75000, unit_amount: 75000 }] }),
+    previewInvoice({ id: 'in_preview6', number: 'INV-1048', status: 'open', total: 90000, customer_name: 'Northwind Studio', created: 1796000000, memo: 'Homepage refresh', days_until_due: 14, lines: [{ description: 'Homepage refresh', quantity: 1, amount: 90000, unit_amount: 90000 }] }),
     previewInvoice({ id: 'in_preview5', number: 'INV-1042', status: 'paid', total: 180000, customer_name: 'Northwind Studio', created: 1793000000 }),
     previewInvoice({ id: 'in_preview4', number: 'INV-1038', status: 'paid', total: 240000, customer_name: 'Northwind Studio', created: 1790000000 }),
     previewInvoice({ id: 'in_preview3', number: 'INV-1031', status: 'void', total: 50000, customer_name: 'Northwind Studio', created: 1787000000 }),
@@ -136,6 +157,7 @@ export function PortalPreviewPage({ role }: { role: Role }) {
   const [accounts, setAccounts] = useState<Account[]>(seedAccounts)
   const [invoicesByAccount, setInvoicesByAccount] = useState<Record<number, Invoice[]>>(seedInvoices)
   const [contractsByAccount, setContractsByAccount] = useState<Record<number, Contract[]>>(seedContracts)
+  const [invoiceAccountId, setInvoiceAccountId] = useState<number | null>(null)
   const basePath = role === 'admin' ? '/portal-preview/admin' : '/portal-preview/client'
   const adminView = adminViewFromPath(location.pathname, '/portal-preview/admin', location.search)
   const clientView = clientViewFromPath(location.pathname, '/portal-preview/client')
@@ -181,6 +203,19 @@ export function PortalPreviewPage({ role }: { role: Role }) {
     ...account,
     balance: accountBalance(invoicesByAccount[account.id] ?? []),
   }))
+  const previewInvoices = Object.values(invoicesByAccount).flat()
+  const copyInvoice = adminView.kind === 'new-invoice' && adminView.copyId
+    ? previewInvoices.find((invoice) => invoice.id === adminView.copyId) ?? null
+    : null
+  const copyMissing = adminView.kind === 'new-invoice' && adminView.copyId !== null && copyInvoice === null
+  const selectedInvoiceAccount = invoiceAccountId === null ? null : accounts.find((account) => account.id === invoiceAccountId) ?? null
+  const activePreviewContract = selectedInvoiceAccount?.status === 'active'
+    ? (contractsByAccount[selectedInvoiceAccount.id] ?? []).find((contract) => contract.display_status === 'active')
+    : undefined
+  const contractLines = previewContractLines(activePreviewContract)
+  const handleInvoiceAccountId = useCallback((accountId: number | null) => {
+    setInvoiceAccountId(accountId)
+  }, [])
   const clientContracts = (contractsByAccount[1] ?? []).filter((contract) => contract.status !== 'draft')
   const openContract = useMemo(() => {
     const id = role === 'admin' && adminView.kind === 'contract'
@@ -206,6 +241,12 @@ export function PortalPreviewPage({ role }: { role: Role }) {
       total: draft.lines.reduce((sum, line) => sum + Math.round(Number(line.amount) * 100) * line.quantity, 0),
       customer_name: account.company_name,
       created: Math.floor(Date.now() / 1000),
+      memo: draft.memo,
+      days_until_due: draft.days_until_due,
+      lines: draft.lines.map((line) => {
+        const unit = Math.round(Number(line.amount) * 100)
+        return { description: line.description, quantity: line.quantity, amount: unit * line.quantity, unit_amount: unit }
+      }),
     })
     setInvoicesByAccount((current) => ({
       ...current,
@@ -428,7 +469,11 @@ export function PortalPreviewPage({ role }: { role: Role }) {
           error={null}
           notice={notice}
           initialAccountId={adminView.accountId}
+          copyInvoice={copyInvoice}
+          copyMissing={copyMissing}
+          contractLines={contractLines}
           basePath={basePath}
+          onAccountIdChange={handleInvoiceAccountId}
           onCreateInvoice={createInvoice}
         />
       )}

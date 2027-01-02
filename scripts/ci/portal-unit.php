@@ -114,6 +114,49 @@ check(portal_contract_display_status(['status' => 'active', 'end_date' => '2026-
 check(portal_contract_display_status(['status' => 'active', 'end_date' => '2026-01-01'], '2026-01-01') === 'ended', 'an active contract is not active on the end date');
 check(portal_contract_template('website-redesign')['governing_law'] === 'Tennessee', 'the website redesign template fixes Tennessee');
 
+$hosted = [
+    'id' => 12,
+    'account_id' => 1,
+    'template_id' => 'website-redesign',
+    'status' => 'active',
+    'display_status' => 'active',
+    'effective_date' => '2026-06-01',
+    'end_date' => '2027-06-01',
+    'hosting' => 'provider',
+    'domain' => 'managed',
+    'refresh_cents' => 50000,
+    'hosting_cents' => 2000,
+    'domain_cents' => 500,
+    'hourly_cents' => 3000,
+];
+$hostedLines = portal_contract_invoice_lines($hosted);
+check(count($hostedLines) === 4 && $hostedLines[0]['description'] === 'Website refresh' && $hostedLines[1]['description'] === 'Hosting' && $hostedLines[2]['description'] === 'Domain management' && $hostedLines[3]['description'] === 'Additional work', 'a hosted managed contract offers the project fee, hosting, domain management, and hourly work');
+check($hostedLines[0]['amount'] === '500.00' && $hostedLines[3]['amount'] === '30.00', 'contract invoice amounts come from the stored rates');
+$renewal = false;
+foreach ($hostedLines as $line) {
+    if (stripos($line['description'], 'renewal') !== false) {
+        $renewal = true;
+    }
+}
+check(!$renewal, 'domain renewal at cost is not an addable contract line');
+$selfLines = portal_contract_invoice_lines([
+    ...$hosted,
+    'hosting' => 'self',
+    'domain' => 'self',
+]);
+check(count($selfLines) === 2 && $selfLines[0]['key'] === 'refresh' && $selfLines[1]['key'] === 'hourly', 'self-hosted and self-managed contracts omit hosting and domain management');
+$ended = $hosted;
+$ended['id'] = 13;
+$ended['display_status'] = 'ended';
+$ended['effective_date'] = '2025-01-01';
+$current = portal_current_contract([$ended, $hosted]);
+check(is_array($current) && $current['id'] === 12, 'invoice lines use the currently active contract');
+check(portal_current_contract([$ended]) === null, 'an ended contract does not supply invoice lines');
+check(portal_invoice_amount(0) === null && portal_invoice_amount(99) === null, 'contract rates under one dollar are not invoice lines');
+check(portal_invoice_days(['days_until_due' => 21, 'due_date' => 1800000000, 'created' => 1790000000]) === 21, 'copy keeps the source invoice due window');
+check(portal_invoice_days(['due_date' => 1791209600, 'created' => 1790000000]) === 14, 'copy can recover days until due from the invoice dates');
+check(portal_line_unit_amount(['amount' => 6000, 'quantity' => 2], 2, 6000) === 3000, 'copy uses the unit amount when a line has quantity');
+
 file_put_contents($contracts . DIRECTORY_SEPARATOR . 'cus_ok.pdf', '%PDF-1.4');
 $contract = portal_contract_file($contracts, 'cus_ok');
 check(is_string($contract) && str_ends_with($contract, 'cus_ok.pdf'), 'contract file resolves by customer id');

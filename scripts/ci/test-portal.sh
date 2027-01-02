@@ -413,12 +413,19 @@ expect 'client cannot read an account page' 403 'Forbidden'
 
 call GET - 'action=account&id=1' "$tmp/admin.headers"
 expect 'admin can open an account page' 200 'Client Co'
-if grep -q 'INV-0001' "$tmp/body" && grep -q 'Homepage refresh' "$tmp/body" && grep -q '"contracts":' "$tmp/body" && ! grep -q 'cus_client' "$tmp/body"; then
+if grep -q 'INV-0001' "$tmp/body" && grep -q 'Homepage refresh' "$tmp/body" && grep -q '"contracts":' "$tmp/body" && grep -q '"memo":"Homepage"' "$tmp/body" && grep -q '"days_until_due":14' "$tmp/body" && grep -q '"unit_amount":150000' "$tmp/body" && ! grep -q 'cus_client' "$tmp/body"; then
   pass 'account page lists that company invoices and hides the Stripe customer id'
 else
   fail 'account page lists that company invoices and hides the Stripe customer id'
   cat "$tmp/body" >&2 || true
 fi
+
+call GET - 'action=invoice-lines&account=1' "$tmp/admin.headers"
+expect 'invoice lines are empty without an active contract' 200 '"lines":[]'
+call GET - 'action=invoice-lines&account=1' "$tmp/client.headers"
+expect 'client cannot read contract invoice lines' 403 'Forbidden'
+call GET - 'action=invoice-lines&account=1'
+expect 'signed-out invoice lines require sign-in' 401 'Sign in required'
 
 call GET - 'action=templates' "$tmp/admin.headers"
 expect 'admin can list contract templates' 200 'Website redesign agreement'
@@ -491,6 +498,17 @@ if [ -n "$contract_id" ]; then
   call GET - 'action=contracts&account=1' "$tmp/admin.headers"
   expect 'admin can list contracts for a customer' 200 'Website redesign agreement'
 
+  call GET - 'action=invoice-lines&account=1' "$tmp/admin.headers"
+  expect 'admin can read contract invoice lines' 200 'Website refresh'
+  if grep -q 'Hosting' "$tmp/body" && grep -q 'Domain management' "$tmp/body" && grep -q 'Additional work' "$tmp/body" && grep -q '"amount":"35.00"' "$tmp/body" && ! grep -qi 'renewal' "$tmp/body"; then
+    pass 'active contract invoice lines include hosting, domain management, and the hourly rate'
+  else
+    fail 'active contract invoice lines include hosting, domain management, and the hourly rate'
+    cat "$tmp/body" >&2 || true
+  fi
+  call GET - 'action=invoice-lines&account=1' "$tmp/client.headers"
+  expect 'client still cannot read contract invoice lines' 403 'Forbidden'
+
   cat > "$tmp/contract-ended.json" <<'EOF'
 {"account_id":1,"template_id":"website-redesign","effective_date":"2025-01-01","end_date":"2026-01-01","hosting":"self","domain":"self","project_payment":"on_delivery","refresh":"500.00","hosting_rate":"20.00","domain_rate":"5.00","hourly":"30.00"}
 EOF
@@ -510,6 +528,8 @@ EOF
 
   call POST "$tmp/contract-id.json" 'action=contract-off' "$tmp/admin.headers"
   expect 'admin can terminate an active contract' 200 '"status":"terminated"'
+  call GET - 'action=invoice-lines&account=1' "$tmp/admin.headers"
+  expect 'terminated contract no longer supplies invoice lines' 200 '"lines":[]'
 fi
 
 call GET - 'action=accounts' "$tmp/admin.headers"
@@ -680,6 +700,8 @@ expect 'inactive account cannot list contracts' 401 'Sign in required'
 : > "$fixture"
 call POST "$tmp/invoice.json" 'action=invoice' "$tmp/admin.headers"
 expect 'inactive account cannot receive a new invoice' 400 'Choose an active account.'
+call GET - 'action=invoice-lines&account=1' "$tmp/admin.headers"
+expect 'inactive account has no contract invoice lines' 400 'Choose an active account.'
 
 call POST "$tmp/account-id.json" 'action=account-on' "$tmp/admin.headers"
 expect 'admin can reactivate an account' 200 '"status":"active"'
