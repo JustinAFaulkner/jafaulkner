@@ -27,7 +27,7 @@ Personal site for Justin Faulkner [jafaulkner.com](https://jafaulkner.com) cover
 | `/contact` | Contact page. |
 | `/portal` | Client portal. Email sign-in, company accounts, invoices, and contract PDFs. |
 
-`npm run dev` also serves `/portal-preview/admin` and `/portal-preview/client`. Those routes are left out of the production build.
+`npm run dev` also serves `/portal-preview/admin` and `/portal-preview/client`. Those routes are left out of the production build. The admin preview includes the accounts table, company page, new customer, and new invoice.
 
 ## Repository
 
@@ -79,7 +79,7 @@ The script reads `DISCORD_WEBHOOK_URL` from the path in `CONTACT_SECRETS_FILE`. 
 
 ### Client portal
 
-`/portal` emails a sign-in link, then lists Stripe invoices for that company. A client signs in with the active account's main contact email. The admin address can manage company accounts, create an invoice for an active account, and read Resend usage. Creating an account creates the Stripe customer. An invoice no longer creates a customer from a new email. A contact email or invoice email cannot match another account's contact email or invoice email. The same account may use one address for both. A contract PDF is named with the Stripe customer id and is streamed to a signed-in session that can see that invoice. Card numbers stay on Stripe.
+`/portal` emails a sign-in link, then lists Stripe invoices for that company. A client signs in with the active account's main contact email. The admin address can manage company accounts from a compact table, open a company page with that company's last 5 invoices, create an invoice for an active account, and read Resend usage. Creating an account creates the Stripe customer. An invoice no longer creates a customer from a new email. A contact email or invoice email cannot match another account's contact email or invoice email. The same account may use one address for both. A contract PDF is named with the Stripe customer id and is streamed to a signed-in session that can see that invoice. Card numbers stay on Stripe.
 
 If the account database is missing or unreachable, the portal returns 503 and does not fall back to files or Stripe-only accounts.
 
@@ -96,6 +96,7 @@ If the account database is missing or unreachable, the portal returns 503 and do
 | `invoice` | POST | Admin. Creates a Stripe invoice for an existing active account. |
 | `usage` | GET | Admin. Resend sending totals. |
 | `accounts` | GET | Admin. Lists accounts. `status` is `active` (default), `inactive`, or `all`. |
+| `account` | GET | Admin. One account and its last 5 invoices. `id` is the account id. |
 | `account` | POST | Admin. Creates a company account and its Stripe customer. |
 | `account-update` | POST | Admin. Edits a company account and keeps Stripe in sync. |
 | `account-off` | POST | Admin. Inactivates an account. |

@@ -1,4 +1,5 @@
-import { useState, type FormEvent, type ReactNode } from 'react'
+import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
+import { Link } from 'react-router-dom'
 
 export type Role = 'admin' | 'client'
 
@@ -65,6 +66,12 @@ export type InvoiceDraft = {
 
 export type AccountFilter = 'active' | 'inactive' | 'all'
 
+export type AdminView =
+  | { kind: 'home' }
+  | { kind: 'new-customer' }
+  | { kind: 'company'; id: number }
+  | { kind: 'new-invoice'; accountId: number | null }
+
 type DraftLine = {
   description: string
   quantity: string
@@ -72,8 +79,13 @@ type DraftLine = {
 }
 
 const fieldClass =
-  'w-full bg-surface-container-lowest text-on-surface px-space-md py-3 rounded font-body-md text-body-md focus:outline-hidden focus:ring-2 focus:ring-primary focus:bg-surface transition-all placeholder:text-outline/60'
-const labelClass = 'font-label-tech text-label-tech text-on-surface-variant uppercase'
+  'w-full bg-surface-container-lowest text-on-surface px-2.5 py-1.5 rounded font-body-sm text-body-sm focus:outline-hidden focus:ring-2 focus:ring-primary focus:bg-surface transition-all placeholder:text-outline/60'
+const labelClass = 'font-label-tech text-[10px] leading-none tracking-wide text-on-surface-variant uppercase'
+const buttonClass =
+  'px-3 py-1.5 rounded bg-surface-container-highest text-on-surface font-label-tech text-label-tech hover:bg-primary hover:text-on-primary transition-all disabled:opacity-70'
+const ghostClass = 'font-label-tech text-label-tech text-on-surface-variant hover:text-primary-fixed-dim transition-colors'
+const iconButtonClass =
+  'inline-flex h-7 w-7 items-center justify-center rounded text-on-surface-variant hover:bg-surface-container-high hover:text-primary-fixed-dim transition-colors'
 
 function emptyLine(): DraftLine {
   return { description: '', quantity: '1', amount: '' }
@@ -104,7 +116,7 @@ function formatMoney(cents: number, currency: string): string {
 }
 
 function formatDate(unix: number | null): string {
-  if (unix === null) return 'No due date'
+  if (unix === null) return '—'
   return new Intl.DateTimeFormat('en-US', {
     month: 'short',
     day: 'numeric',
@@ -133,6 +145,36 @@ function statusLabel(status: string): string {
   if (status === 'void') return 'Void'
   if (status === 'uncollectible') return 'Uncollectible'
   return 'Invoice'
+}
+
+export function adminViewFromPath(pathname: string, base: string, search = ''): AdminView {
+  const rest = pathname.startsWith(base) ? pathname.slice(base.length).replace(/\/+$/, '') : ''
+  if (rest === '/accounts/new') return { kind: 'new-customer' }
+  if (rest === '/invoices/new') {
+    const accountId = Number(new URLSearchParams(search.startsWith('?') ? search.slice(1) : search).get('account'))
+    return { kind: 'new-invoice', accountId: Number.isInteger(accountId) && accountId > 0 ? accountId : null }
+  }
+  const match = /^\/accounts\/([1-9][0-9]{0,9})$/.exec(rest)
+  if (match) return { kind: 'company', id: Number(match[1]) }
+  return { kind: 'home' }
+}
+
+function ViewIcon() {
+  return (
+    <svg viewBox="0 0 24 24" aria-hidden="true" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="1.8">
+      <path d="M2.5 12s3.5-6.5 9.5-6.5S21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12Z" />
+      <circle cx="12" cy="12" r="2.6" />
+    </svg>
+  )
+}
+
+function EditIcon() {
+  return (
+    <svg viewBox="0 0 24 24" aria-hidden="true" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="1.8">
+      <path d="M4 20h4.2L19.4 8.8a1.8 1.8 0 0 0 0-2.5l-1.7-1.7a1.8 1.8 0 0 0-2.5 0L4 15.8V20Z" />
+      <path d="M13.2 6.4 17.6 10.8" />
+    </svg>
+  )
 }
 
 function QuotaMeter({ label, period }: { label: string; period: QuotaPeriod }) {
@@ -165,25 +207,45 @@ function QuotaMeter({ label, period }: { label: string; period: QuotaPeriod }) {
   )
 }
 
-export function PortalShell({ variant, children }: { variant: string; children: ReactNode }) {
+export function PortalShell({
+  variant,
+  dense = false,
+  children,
+}: {
+  variant: string
+  dense?: boolean
+  children: ReactNode
+}) {
   return (
     <div className="flex flex-col w-full">
-      <div className="relative w-full max-w-[1280px] mx-auto px-margin-mobile md:px-margin pt-space-md md:pt-space-xl pb-24 overflow-hidden">
+      <div className={`relative w-full max-w-[1280px] mx-auto px-margin-mobile md:px-margin overflow-hidden ${dense ? 'pt-space-sm md:pt-space-md pb-16' : 'pt-space-md md:pt-space-xl pb-24'}`}>
         <div className="absolute top-12 left-1/4 w-96 h-96 rounded-full bg-primary/10 blur-[120px] pointer-events-none -z-10"></div>
-        <header className="flex flex-col items-start gap-space-sm max-w-3xl mb-space-xl">
-          <div className="flex items-center gap-2 font-label-tech text-label-tech text-on-surface-variant">
-            <span className="h-1.5 w-1.5 rounded-full bg-primary" aria-hidden="true"></span>
-            <span>Client portal</span>
-            <span className="text-outline">//</span>
-            <span>{variant}</span>
-          </div>
-          <h1 className="font-display-hero text-headline-lg-mobile md:text-display-hero text-on-surface tracking-tight mt-space-xs">
-            Client <span className="bg-gradient-to-r from-primary via-secondary to-tertiary-fixed text-transparent bg-clip-text">portal</span>
-          </h1>
-          <p className="font-body-lg text-body-md md:text-body-lg text-on-surface-variant max-w-2xl leading-relaxed">
-            Work contracts and invoices.
-          </p>
-        </header>
+        {dense ? (
+          <header className="flex flex-wrap items-baseline justify-between gap-space-sm mb-space-md">
+            <div className="flex items-center gap-2 font-label-tech text-label-tech text-on-surface-variant">
+              <span className="h-1.5 w-1.5 rounded-full bg-primary" aria-hidden="true"></span>
+              <span>Client portal</span>
+              <span className="text-outline">//</span>
+              <span>{variant}</span>
+            </div>
+            <h1 className="sr-only">Client portal</h1>
+          </header>
+        ) : (
+          <header className="flex flex-col items-start gap-space-sm max-w-3xl mb-space-xl">
+            <div className="flex items-center gap-2 font-label-tech text-label-tech text-on-surface-variant">
+              <span className="h-1.5 w-1.5 rounded-full bg-primary" aria-hidden="true"></span>
+              <span>Client portal</span>
+              <span className="text-outline">//</span>
+              <span>{variant}</span>
+            </div>
+            <h1 className="font-display-hero text-headline-lg-mobile md:text-display-hero text-on-surface tracking-tight mt-space-xs">
+              Client <span className="bg-gradient-to-r from-primary via-secondary to-tertiary-fixed text-transparent bg-clip-text">portal</span>
+            </h1>
+            <p className="font-body-lg text-body-md md:text-body-lg text-on-surface-variant max-w-2xl leading-relaxed">
+              Work contracts and invoices.
+            </p>
+          </header>
+        )}
         {children}
       </div>
     </div>
@@ -192,6 +254,15 @@ export function PortalShell({ variant, children }: { variant: string; children: 
 
 function emptyAccountDraft(): AccountDraft {
   return { company_name: '', contact_name: '', contact_email: '', invoice_email: '' }
+}
+
+function draftFromAccount(account: Account): AccountDraft {
+  return {
+    company_name: account.company_name,
+    contact_name: account.contact_name,
+    contact_email: account.contact_email,
+    invoice_email: account.invoice_email === account.contact_email ? '' : account.invoice_email,
+  }
 }
 
 function AccountFields({
@@ -205,22 +276,22 @@ function AccountFields({
 }) {
   return (
     <>
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-space-md">
-        <div className="flex flex-col gap-1.5">
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-space-sm">
+        <div className="flex flex-col gap-1">
           <label className={labelClass} htmlFor={`${idPrefix}-company`}>Company name</label>
           <input id={`${idPrefix}-company`} required value={draft.company_name} onChange={(event) => onChange({ ...draft, company_name: event.target.value })} autoComplete="organization" maxLength={120} className={fieldClass} />
         </div>
-        <div className="flex flex-col gap-1.5">
+        <div className="flex flex-col gap-1">
           <label className={labelClass} htmlFor={`${idPrefix}-contact`}>Main contact name</label>
           <input id={`${idPrefix}-contact`} required value={draft.contact_name} onChange={(event) => onChange({ ...draft, contact_name: event.target.value })} autoComplete="name" maxLength={120} className={fieldClass} />
         </div>
       </div>
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-space-md">
-        <div className="flex flex-col gap-1.5">
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-space-sm">
+        <div className="flex flex-col gap-1">
           <label className={labelClass} htmlFor={`${idPrefix}-signin`}>Main contact email</label>
           <input id={`${idPrefix}-signin`} required type="email" inputMode="email" autoComplete="email" value={draft.contact_email} onChange={(event) => onChange({ ...draft, contact_email: event.target.value })} maxLength={254} className={fieldClass} />
         </div>
-        <div className="flex flex-col gap-1.5">
+        <div className="flex flex-col gap-1">
           <label className={labelClass} htmlFor={`${idPrefix}-invoice`}>Invoice email</label>
           <input id={`${idPrefix}-invoice`} type="email" inputMode="email" autoComplete="email" value={draft.invoice_email} onChange={(event) => onChange({ ...draft, invoice_email: event.target.value })} maxLength={254} placeholder="Same as main contact email" className={fieldClass} />
         </div>
@@ -229,53 +300,398 @@ function AccountFields({
   )
 }
 
-export function PortalDashboard({
+function InvoiceLinks({ invoice, role }: { invoice: Invoice; role: Role }) {
+  const pay = invoice.status === 'open' ? stripeHref(invoice.hosted_url) : null
+  const view = stripeHref(invoice.hosted_url)
+  const pdf = stripeHref(invoice.pdf_url)
+  const contract = invoice.contract && /^in_[A-Za-z0-9]+$/.test(invoice.id)
+    ? `/api/portal.php?action=contract&invoice=${encodeURIComponent(invoice.id)}`
+    : null
+  return (
+    <div className="flex flex-wrap gap-x-3 gap-y-1">
+      {pay && (
+        <a className="font-label-tech text-label-tech text-primary-fixed-dim hover:text-primary-fixed" href={pay} rel="noreferrer" target="_blank">
+          {role === 'client' ? 'Pay' : 'Open'}
+        </a>
+      )}
+      {!pay && view && (
+        <a className="font-label-tech text-label-tech text-on-surface-variant hover:text-primary-fixed-dim" href={view} rel="noreferrer" target="_blank">
+          View
+        </a>
+      )}
+      {pdf && (
+        <a className="font-label-tech text-label-tech text-on-surface-variant hover:text-primary-fixed-dim" href={pdf} rel="noreferrer" target="_blank">
+          PDF
+        </a>
+      )}
+      {contract && (
+        <a className="font-label-tech text-label-tech text-on-surface-variant hover:text-primary-fixed-dim" href={contract} rel="noreferrer" target="_blank">
+          Contract
+        </a>
+      )}
+    </div>
+  )
+}
+
+function InvoiceTable({ invoices, role, showCompany = role === 'admin' }: { invoices: Invoice[]; role: Role; showCompany?: boolean }) {
+  if (invoices.length === 0) {
+    return <p className="font-body-sm text-body-sm text-on-surface-variant">No invoices yet.</p>
+  }
+  return (
+    <div className="overflow-x-auto border border-outline-variant/40 rounded">
+      <table className="w-full text-left">
+        <thead className="bg-surface-container-low">
+          <tr className="font-label-tech text-[10px] uppercase tracking-wide text-on-surface-variant">
+            <th className="px-2 py-1.5 font-medium">Invoice</th>
+            {showCompany && <th className="hidden sm:table-cell px-2 py-1.5 font-medium">Company</th>}
+            <th className="px-2 py-1.5 font-medium">Amount</th>
+            <th className="px-2 py-1.5 font-medium">Status</th>
+            <th className="hidden md:table-cell px-2 py-1.5 font-medium">Due</th>
+            <th className="px-2 py-1.5 font-medium"> </th>
+          </tr>
+        </thead>
+        <tbody>
+          {invoices.map((invoice) => (
+            <tr key={invoice.id} className="border-t border-outline-variant/30">
+              <td className="px-2 py-1.5 font-body-sm text-body-sm text-on-surface whitespace-nowrap">{invoice.number ?? 'Invoice'}</td>
+              {showCompany && (
+                <td className="hidden sm:table-cell px-2 py-1.5 font-body-sm text-body-sm text-on-surface-variant">{invoice.customer_name ?? '—'}</td>
+              )}
+              <td className="px-2 py-1.5 font-body-sm text-body-sm text-on-surface tabular-nums whitespace-nowrap">{formatMoney(invoice.total, invoice.currency)}</td>
+              <td className="px-2 py-1.5 font-label-tech text-label-tech text-primary-fixed-dim">{statusLabel(invoice.status)}</td>
+              <td className="hidden md:table-cell px-2 py-1.5 font-body-sm text-body-sm text-on-surface-variant whitespace-nowrap">{formatDate(invoice.due_date)}</td>
+              <td className="px-2 py-1.5"><InvoiceLinks invoice={invoice} role={role} /></td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  )
+}
+
+function SessionBar({
   role,
+  accountEmail,
+  quota,
+  quotaNote,
+  onSignOut,
+}: {
+  role: Role
+  accountEmail: string
+  quota: EmailQuota | null
+  quotaNote: string | null
+  onSignOut: () => void
+}) {
+  return (
+    <div className="flex flex-col gap-1.5">
+      <div className="flex flex-wrap items-center justify-between gap-space-sm">
+        <p className="font-label-tech text-label-tech text-on-surface-variant">
+          Signed in as {accountEmail}{role === 'admin' ? ' · Admin' : ''}
+        </p>
+        <button type="button" onClick={onSignOut} className={ghostClass}>
+          Sign out
+        </button>
+      </div>
+      {role === 'admin' && quota && (
+        <div className="grid w-max max-w-full grid-cols-[auto_auto_3rem_auto] items-center gap-x-2 gap-y-1 font-label-tech text-[10px] leading-none tracking-wide text-on-surface-variant whitespace-nowrap">
+          <QuotaMeter label="Daily" period={quota.daily} />
+          <QuotaMeter label="Monthly" period={quota.monthly} />
+        </div>
+      )}
+      {role === 'admin' && !quota && quotaNote && (
+        <p className="font-label-tech text-label-tech text-on-surface-variant">{quotaNote}</p>
+      )}
+    </div>
+  )
+}
+
+export function ClientDashboard({
   accountEmail,
   invoices,
   truncated,
+  error,
+  onSignOut,
+}: {
+  accountEmail: string
+  invoices: Invoice[]
+  truncated: boolean
+  error: string | null
+  onSignOut: () => void
+}) {
+  return (
+    <div className="flex flex-col gap-space-md">
+      <SessionBar role="client" accountEmail={accountEmail} quota={null} quotaNote={null} onSignOut={onSignOut} />
+      {error && <p className="font-body-sm text-body-sm text-on-surface-variant" role="alert">{error}</p>}
+      <InvoiceTable invoices={invoices} role="client" />
+      {truncated && (
+        <p className="font-body-sm text-body-sm text-on-surface-variant">Showing the latest invoices.</p>
+      )}
+    </div>
+  )
+}
+
+export function AdminHome({
+  accountEmail,
   accounts,
   quota,
   quotaNote,
   error,
   notice,
-  creating,
-  savingAccount,
+  basePath,
   onSignOut,
-  onCreateInvoice,
-  onCreateAccount,
-  onUpdateAccount,
-  onSetAccountStatus,
 }: {
-  role: Role
   accountEmail: string
-  invoices: Invoice[]
-  truncated: boolean
   accounts: Account[]
   quota: EmailQuota | null
   quotaNote: string | null
   error: string | null
   notice: string | null
-  creating: boolean
-  savingAccount: boolean
+  basePath: string
   onSignOut: () => void
-  onCreateInvoice: (draft: InvoiceDraft) => Promise<boolean>
-  onCreateAccount: (draft: AccountDraft) => Promise<boolean>
+}) {
+  const [accountFilter, setAccountFilter] = useState<AccountFilter>('active')
+  const visibleAccounts = accounts.filter((account) => accountFilter === 'all' || account.status === accountFilter)
+
+  return (
+    <div className="flex flex-col gap-space-md">
+      <SessionBar role="admin" accountEmail={accountEmail} quota={quota} quotaNote={quotaNote} onSignOut={onSignOut} />
+      <div className="flex flex-wrap items-center justify-between gap-space-sm">
+        <div className="flex flex-wrap gap-space-sm">
+          {(['active', 'inactive', 'all'] as AccountFilter[]).map((filter) => (
+            <button
+              key={filter}
+              type="button"
+              onClick={() => setAccountFilter(filter)}
+              className={`font-label-tech text-label-tech transition-colors ${accountFilter === filter ? 'text-on-surface' : 'text-on-surface-variant hover:text-primary-fixed-dim'}`}
+            >
+              {filter === 'active' ? 'Active' : filter === 'inactive' ? 'Inactive' : 'All'}
+            </button>
+          ))}
+        </div>
+        <div className="flex flex-wrap gap-2">
+          <Link to={`${basePath}/accounts/new`} className={buttonClass}>New customer</Link>
+          <Link to={`${basePath}/invoices/new`} className={buttonClass}>New invoice</Link>
+        </div>
+      </div>
+      {error && <p className="font-body-sm text-body-sm text-on-surface-variant" role="alert">{error}</p>}
+      {notice && <p className="font-body-sm text-body-sm text-tertiary" role="status">{notice}</p>}
+      {visibleAccounts.length === 0 ? (
+        <p className="font-body-sm text-body-sm text-on-surface-variant">
+          {accountFilter === 'inactive' ? 'No inactive accounts.' : accountFilter === 'all' ? 'No accounts yet.' : 'No active accounts.'}
+        </p>
+      ) : (
+        <div className="overflow-x-auto border border-outline-variant/40 rounded">
+          <table className="w-full text-left">
+            <thead className="bg-surface-container-low">
+              <tr className="font-label-tech text-[10px] uppercase tracking-wide text-on-surface-variant">
+                <th className="px-2 py-1.5 font-medium">Company</th>
+                <th className="px-2 py-1.5 font-medium">Email</th>
+                <th className="hidden sm:table-cell px-2 py-1.5 font-medium">Status</th>
+                <th className="px-2 py-1.5 font-medium w-16"> </th>
+              </tr>
+            </thead>
+            <tbody>
+              {visibleAccounts.map((account) => (
+                <tr key={account.id} className="border-t border-outline-variant/30">
+                  <td className="px-2 py-1.5 font-body-sm text-body-sm text-on-surface">
+                    <div>{account.company_name}</div>
+                    <div className="sm:hidden font-label-tech text-[10px] text-primary-fixed-dim">{account.status === 'active' ? 'Active' : 'Inactive'}</div>
+                  </td>
+                  <td className="px-2 py-1.5 font-body-sm text-body-sm text-on-surface-variant break-all">{account.contact_email}</td>
+                  <td className="hidden sm:table-cell px-2 py-1.5 font-label-tech text-label-tech text-primary-fixed-dim">{account.status === 'active' ? 'Active' : 'Inactive'}</td>
+                  <td className="px-2 py-1.5">
+                    <div className="flex items-center justify-end gap-0.5">
+                      <Link to={`${basePath}/accounts/${account.id}`} aria-label={`View ${account.company_name}`} className={iconButtonClass}>
+                        <ViewIcon />
+                      </Link>
+                      <Link to={`${basePath}/accounts/${account.id}`} aria-label={`Edit ${account.company_name}`} className={iconButtonClass}>
+                        <EditIcon />
+                      </Link>
+                    </div>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </div>
+  )
+}
+
+export function CompanyPage({
+  account,
+  invoices,
+  invoicesError,
+  loading = false,
+  savingAccount,
+  error,
+  notice,
+  basePath,
+  onUpdateAccount,
+  onSetAccountStatus,
+}: {
+  account: Account | null
+  invoices: Invoice[]
+  invoicesError: string | null
+  loading?: boolean
+  savingAccount: boolean
+  error: string | null
+  notice: string | null
+  basePath: string
   onUpdateAccount: (id: number, draft: AccountDraft) => Promise<boolean>
   onSetAccountStatus: (id: number, status: AccountStatus) => Promise<boolean>
 }) {
-  const [accountId, setAccountId] = useState('')
+  const [draft, setDraft] = useState<AccountDraft>(emptyAccountDraft)
+  const [formError, setFormError] = useState<string | null>(null)
+
+  useEffect(() => {
+    if (account) setDraft(draftFromAccount(account))
+  }, [account])
+
+  async function submitEdit(event: FormEvent) {
+    event.preventDefault()
+    if (!account || savingAccount) return
+    setFormError(null)
+    await onUpdateAccount(account.id, {
+      company_name: draft.company_name.trim(),
+      contact_name: draft.contact_name.trim(),
+      contact_email: draft.contact_email.trim(),
+      invoice_email: draft.invoice_email.trim(),
+    })
+  }
+
+  if (loading) {
+    return <p className="font-label-tech text-label-tech text-outline">Loading...</p>
+  }
+
+  if (!account) {
+    return (
+      <div className="flex flex-col gap-space-sm">
+        <Link to={basePath} className={ghostClass}>Back to accounts</Link>
+        <p className="font-body-sm text-body-sm text-on-surface-variant">{invoicesError ?? error ?? 'That company is not available.'}</p>
+      </div>
+    )
+  }
+
+  const shownError = formError ?? error
+  const recent = invoices.slice(0, 5)
+
+  return (
+    <div className="flex flex-col gap-space-md">
+      <div className="flex flex-wrap items-center justify-between gap-space-sm">
+        <Link to={basePath} className={ghostClass}>Back to accounts</Link>
+        {account.status === 'active' && (
+          <Link to={`${basePath}/invoices/new?account=${account.id}`} className={buttonClass}>New invoice</Link>
+        )}
+      </div>
+      <div className="flex flex-wrap items-baseline justify-between gap-space-sm">
+        <h2 className="font-headline-sm text-headline-sm text-on-surface">{account.company_name}</h2>
+        <span className="font-label-tech text-label-tech text-primary-fixed-dim">{account.status === 'active' ? 'Active' : 'Inactive'}</span>
+      </div>
+      <p className="font-body-sm text-body-sm text-on-surface-variant">One sign-in email. Inactive accounts cannot sign in or receive a new invoice.</p>
+      {shownError && <p className="font-body-sm text-body-sm text-on-surface-variant" role="alert">{shownError}</p>}
+      {notice && <p className="font-body-sm text-body-sm text-tertiary" role="status">{notice}</p>}
+      <form className="border border-outline-variant/40 rounded p-space-sm flex flex-col gap-space-sm" onSubmit={(event) => void submitEdit(event)}>
+        <AccountFields draft={draft} onChange={setDraft} idPrefix={`company-${account.id}`} />
+        <div className="flex flex-wrap items-center gap-space-sm">
+          <button type="submit" disabled={savingAccount} className={buttonClass}>
+            {savingAccount ? 'Saving...' : 'Save details'}
+          </button>
+          {account.status === 'active' ? (
+            <button type="button" disabled={savingAccount} className={ghostClass} onClick={() => void onSetAccountStatus(account.id, 'inactive')}>
+              Inactivate
+            </button>
+          ) : (
+            <button type="button" disabled={savingAccount} className={ghostClass} onClick={() => void onSetAccountStatus(account.id, 'active')}>
+              Reactivate
+            </button>
+          )}
+        </div>
+      </form>
+      <section className="flex flex-col gap-1.5">
+        <h3 className="font-label-tech text-label-tech text-on-surface-variant uppercase">Last 5 invoices</h3>
+        {invoicesError ? (
+          <p className="font-body-sm text-body-sm text-on-surface-variant" role="alert">{invoicesError}</p>
+        ) : (
+          <InvoiceTable invoices={recent} role="admin" showCompany={false} />
+        )}
+      </section>
+    </div>
+  )
+}
+
+export function NewCustomerForm({
+  savingAccount,
+  error,
+  basePath,
+  onCreateAccount,
+}: {
+  savingAccount: boolean
+  error: string | null
+  basePath: string
+  onCreateAccount: (draft: AccountDraft) => Promise<Account | null>
+}) {
+  const [draft, setDraft] = useState<AccountDraft>(emptyAccountDraft)
+  const [formError, setFormError] = useState<string | null>(null)
+
+  async function submitAccount(event: FormEvent) {
+    event.preventDefault()
+    if (savingAccount) return
+    setFormError(null)
+    const created = await onCreateAccount({
+      company_name: draft.company_name.trim(),
+      contact_name: draft.contact_name.trim(),
+      contact_email: draft.contact_email.trim(),
+      invoice_email: draft.invoice_email.trim(),
+    })
+    if (!created) return
+    setDraft(emptyAccountDraft())
+  }
+
+  return (
+    <div className="flex flex-col gap-space-md max-w-3xl">
+      <Link to={basePath} className={ghostClass}>Back to accounts</Link>
+      <h2 className="font-headline-sm text-headline-sm text-on-surface">New customer</h2>
+      <p className="font-body-sm text-body-sm text-on-surface-variant">Creates the Stripe customer. Leave the invoice email blank to use the main contact email. Each company has one sign-in email.</p>
+      {(formError ?? error) && <p className="font-body-sm text-body-sm text-on-surface-variant" role="alert">{formError ?? error}</p>}
+      <form className="border border-outline-variant/40 rounded p-space-sm flex flex-col gap-space-sm" onSubmit={(event) => void submitAccount(event)}>
+        <AccountFields draft={draft} onChange={setDraft} idPrefix="account" />
+        <button type="submit" disabled={savingAccount} className={`${buttonClass} self-start`}>
+          {savingAccount ? 'Saving...' : 'Create customer'}
+        </button>
+      </form>
+    </div>
+  )
+}
+
+export function NewInvoiceForm({
+  accounts,
+  creating,
+  error,
+  notice,
+  initialAccountId,
+  basePath,
+  onCreateInvoice,
+}: {
+  accounts: Account[]
+  creating: boolean
+  error: string | null
+  notice: string | null
+  initialAccountId: number | null
+  basePath: string
+  onCreateInvoice: (draft: InvoiceDraft) => Promise<boolean>
+}) {
+  const activeAccounts = accounts.filter((account) => account.status === 'active')
+  const [accountId, setAccountId] = useState(initialAccountId ? String(initialAccountId) : '')
   const [memo, setMemo] = useState('')
   const [days, setDays] = useState('14')
   const [lines, setLines] = useState<DraftLine[]>([emptyLine()])
   const [formError, setFormError] = useState<string | null>(null)
-  const [accountDraft, setAccountDraft] = useState<AccountDraft>(emptyAccountDraft)
-  const [accountFilter, setAccountFilter] = useState<AccountFilter>('active')
-  const [editingId, setEditingId] = useState<number | null>(null)
-  const [editDraft, setEditDraft] = useState<AccountDraft>(emptyAccountDraft)
 
-  const activeAccounts = accounts.filter((account) => account.status === 'active')
-  const visibleAccounts = accounts.filter((account) => accountFilter === 'all' || account.status === accountFilter)
+  useEffect(() => {
+    if (initialAccountId) setAccountId(String(initialAccountId))
+  }, [initialAccountId])
 
   async function submitInvoice(event: FormEvent) {
     event.preventDefault()
@@ -310,278 +726,60 @@ export function PortalDashboard({
       lines: payloadLines,
     })
     if (!sent) return
-    setAccountId('')
     setMemo('')
     setDays('14')
     setLines([emptyLine()])
   }
 
-  async function submitAccount(event: FormEvent) {
-    event.preventDefault()
-    if (savingAccount) return
-    setFormError(null)
-    const saved = await onCreateAccount({
-      company_name: accountDraft.company_name.trim(),
-      contact_name: accountDraft.contact_name.trim(),
-      contact_email: accountDraft.contact_email.trim(),
-      invoice_email: accountDraft.invoice_email.trim(),
-    })
-    if (!saved) return
-    setAccountDraft(emptyAccountDraft())
-  }
-
-  async function submitEdit(event: FormEvent) {
-    event.preventDefault()
-    if (savingAccount || editingId === null) return
-    setFormError(null)
-    const saved = await onUpdateAccount(editingId, {
-      company_name: editDraft.company_name.trim(),
-      contact_name: editDraft.contact_name.trim(),
-      contact_email: editDraft.contact_email.trim(),
-      invoice_email: editDraft.invoice_email.trim(),
-    })
-    if (!saved) return
-    setEditingId(null)
-    setEditDraft(emptyAccountDraft())
-  }
-
-  const shownError = formError ?? error
-
   return (
-    <div className="flex flex-col gap-space-lg">
-      <div className="flex flex-col gap-space-sm">
-        <div className="flex flex-wrap items-center justify-between gap-space-sm">
-          <p className="font-label-tech text-label-tech text-on-surface-variant">
-            Signed in as {accountEmail}{role === 'admin' ? ' · Admin' : ''}
-          </p>
-          <button type="button" onClick={onSignOut} className="font-label-tech text-label-tech text-on-surface-variant hover:text-primary-fixed-dim transition-colors">
-            Sign out
-          </button>
-        </div>
-        {role === 'admin' && quota && (
-          <div className="grid w-max max-w-full grid-cols-[auto_auto_3rem_auto] items-center gap-x-2 gap-y-1 font-label-tech text-[10px] leading-none tracking-wide text-on-surface-variant whitespace-nowrap">
-            <QuotaMeter label="Daily" period={quota.daily} />
-            <QuotaMeter label="Monthly" period={quota.monthly} />
-          </div>
-        )}
-        {role === 'admin' && !quota && quotaNote && (
-          <p className="font-label-tech text-label-tech text-on-surface-variant">{quotaNote}</p>
-        )}
-      </div>
-
-      {role === 'admin' && (
-        <section className="bg-surface-container-low rounded-lg p-space-lg flex flex-col gap-space-md">
-          <div className="flex flex-wrap items-end justify-between gap-space-sm">
-            <div className="flex flex-col gap-1">
-              <h2 className="font-headline-sm text-headline-sm text-on-surface">Accounts</h2>
-              <p className="font-body-sm text-body-sm text-on-surface-variant">Each company has one sign-in email. Inactive accounts cannot sign in or receive a new invoice.</p>
-            </div>
-            <div className="flex flex-wrap gap-space-sm">
-              {(['active', 'inactive', 'all'] as AccountFilter[]).map((filter) => (
-                <button
-                  key={filter}
-                  type="button"
-                  onClick={() => setAccountFilter(filter)}
-                  className={`font-label-tech text-label-tech transition-colors ${accountFilter === filter ? 'text-on-surface' : 'text-on-surface-variant hover:text-primary-fixed-dim'}`}
-                >
-                  {filter === 'active' ? 'Active' : filter === 'inactive' ? 'Inactive' : 'All'}
-                </button>
-              ))}
-            </div>
-          </div>
-          {visibleAccounts.length === 0 ? (
-            <p className="font-body-md text-body-md text-on-surface-variant">
-              {accountFilter === 'inactive' ? 'No inactive accounts.' : accountFilter === 'all' ? 'No accounts yet.' : 'No active accounts.'}
-            </p>
-          ) : (
-            <ul className="flex flex-col gap-space-md">
-              {visibleAccounts.map((account) => (
-                <li key={account.id} className="bg-surface-container-lowest rounded-lg p-space-md flex flex-col gap-space-sm">
-                  {editingId === account.id ? (
-                    <form className="flex flex-col gap-space-md" onSubmit={(event) => void submitEdit(event)}>
-                      <AccountFields draft={editDraft} onChange={setEditDraft} idPrefix={`edit-${account.id}`} />
-                      <div className="flex flex-wrap gap-space-md">
-                        <button type="submit" disabled={savingAccount} className="w-full sm:w-auto px-8 py-3.5 rounded-full bg-surface-container-highest text-on-surface font-headline-sm text-body-md font-semibold hover:bg-primary hover:text-on-primary transition-all disabled:opacity-70">
-                          {savingAccount ? 'Saving...' : 'Save account'}
-                        </button>
-                        <button type="button" className="font-label-tech text-label-tech text-on-surface-variant hover:text-primary-fixed-dim" onClick={() => { setEditingId(null); setEditDraft(emptyAccountDraft()) }}>
-                          Cancel
-                        </button>
-                      </div>
-                    </form>
-                  ) : (
-                    <>
-                      <div className="flex flex-wrap items-baseline justify-between gap-space-sm">
-                        <div className="flex flex-col gap-1">
-                          <span className="font-headline-sm text-headline-sm text-on-surface">{account.company_name}</span>
-                          <span className="font-body-sm text-body-sm text-on-surface-variant">{account.contact_name} · {account.contact_email}</span>
-                          {account.invoice_email !== account.contact_email && (
-                            <span className="font-body-sm text-body-sm text-on-surface-variant">Invoices {account.invoice_email}</span>
-                          )}
-                        </div>
-                        <span className="font-label-tech text-label-tech text-primary-fixed-dim">{account.status === 'active' ? 'Active' : 'Inactive'}</span>
-                      </div>
-                      <div className="flex flex-wrap gap-space-md pt-space-xs">
-                        <button
-                          type="button"
-                          className="font-label-tech text-label-tech text-on-surface-variant hover:text-primary-fixed-dim"
-                          onClick={() => {
-                            setEditingId(account.id)
-                            setEditDraft({
-                              company_name: account.company_name,
-                              contact_name: account.contact_name,
-                              contact_email: account.contact_email,
-                              invoice_email: account.invoice_email === account.contact_email ? '' : account.invoice_email,
-                            })
-                          }}
-                        >
-                          Edit
-                        </button>
-                        {account.status === 'active' ? (
-                          <button type="button" disabled={savingAccount} className="font-label-tech text-label-tech text-on-surface-variant hover:text-primary-fixed-dim disabled:opacity-70" onClick={() => void onSetAccountStatus(account.id, 'inactive')}>
-                            Inactivate
-                          </button>
-                        ) : (
-                          <button type="button" disabled={savingAccount} className="font-label-tech text-label-tech text-on-surface-variant hover:text-primary-fixed-dim disabled:opacity-70" onClick={() => void onSetAccountStatus(account.id, 'active')}>
-                            Reactivate
-                          </button>
-                        )}
-                      </div>
-                    </>
-                  )}
-                </li>
-              ))}
-            </ul>
-          )}
-        </section>
-      )}
-
-      {role === 'admin' && (
-        <form className="bg-surface-container-low rounded-lg p-space-lg flex flex-col gap-space-md" onSubmit={(event) => void submitAccount(event)}>
-          <h2 className="font-headline-sm text-headline-sm text-on-surface">New account</h2>
-          <p className="font-body-sm text-body-sm text-on-surface-variant">Creates the Stripe customer. Leave the invoice email blank to use the main contact email.</p>
-          <AccountFields draft={accountDraft} onChange={setAccountDraft} idPrefix="account" />
-          <button type="submit" disabled={savingAccount} className="w-full sm:w-auto px-8 py-3.5 rounded-full bg-surface-container-highest text-on-surface font-headline-sm text-body-md font-semibold hover:bg-primary hover:text-on-primary transition-all disabled:opacity-70">
-            {savingAccount ? 'Saving...' : 'Create account'}
-          </button>
-        </form>
-      )}
-
-      {role === 'admin' && (
-        <form className="bg-surface-container-low rounded-lg p-space-lg flex flex-col gap-space-md" onSubmit={(event) => void submitInvoice(event)}>
-          <h2 className="font-headline-sm text-headline-sm text-on-surface">New invoice</h2>
-          <p className="font-body-sm text-body-sm text-on-surface-variant">Stripe emails the account invoice address and hosts the payment page.</p>
-          <div className="flex flex-col gap-1.5">
-            <label className={labelClass} htmlFor="invoice-account">Account</label>
-            <select id="invoice-account" required value={accountId} onChange={(event) => setAccountId(event.target.value)} className={fieldClass}>
-              <option value="">Choose an active account</option>
-              {activeAccounts.map((account) => (
-                <option key={account.id} value={String(account.id)}>{account.company_name}</option>
-              ))}
-            </select>
-          </div>
-          <div className="flex flex-col gap-1.5 max-w-xs">
-            <label className={labelClass} htmlFor="invoice-days">Days until due</label>
-            <input id="invoice-days" required inputMode="numeric" value={days} onChange={(event) => setDays(event.target.value)} className={fieldClass} />
-          </div>
-          <div className="flex flex-col gap-space-sm">
-            <span className={labelClass}>Line items</span>
-            {lines.map((line, index) => (
-              <div key={index} className="grid grid-cols-1 sm:grid-cols-[1fr_5rem_8rem_auto] gap-space-sm items-center">
-                <input aria-label={`Description ${index + 1}`} required value={line.description} onChange={(event) => setLines((current) => current.map((item, itemIndex) => itemIndex === index ? { ...item, description: event.target.value } : item))} placeholder="Homepage refresh" maxLength={200} className={fieldClass} />
-                <input aria-label={`Quantity ${index + 1}`} required inputMode="numeric" value={line.quantity} onChange={(event) => setLines((current) => current.map((item, itemIndex) => itemIndex === index ? { ...item, quantity: event.target.value } : item))} className={fieldClass} />
-                <input aria-label={`Amount ${index + 1}`} required inputMode="decimal" value={line.amount} onChange={(event) => setLines((current) => current.map((item, itemIndex) => itemIndex === index ? { ...item, amount: event.target.value } : item))} placeholder="1500.00" className={fieldClass} />
-                {lines.length > 1 && (
-                  <button type="button" className="font-label-tech text-label-tech text-on-surface-variant hover:text-primary-fixed-dim" onClick={() => setLines((current) => current.filter((_, itemIndex) => itemIndex !== index))}>
-                    Remove
-                  </button>
-                )}
-              </div>
-            ))}
-            {lines.length < 20 && (
-              <button type="button" className="self-start font-label-tech text-label-tech text-on-surface-variant hover:text-primary-fixed-dim" onClick={() => setLines((current) => [...current, emptyLine()])}>
-                Add line
-              </button>
-            )}
-          </div>
-          <div className="flex flex-col gap-1.5">
-            <label className={labelClass} htmlFor="invoice-memo">Note</label>
-            <textarea id="invoice-memo" rows={3} value={memo} onChange={(event) => setMemo(event.target.value)} maxLength={500} className={fieldClass} />
-          </div>
-          <button type="submit" disabled={creating} className="w-full sm:w-auto px-8 py-3.5 rounded-full bg-surface-container-highest text-on-surface font-headline-sm text-body-md font-semibold hover:bg-primary hover:text-on-primary transition-all disabled:opacity-70">
-            {creating ? 'Sending...' : 'Send invoice'}
-          </button>
-        </form>
-      )}
-
-      {shownError && <p className="font-body-sm text-body-sm text-on-surface-variant" role="alert">{shownError}</p>}
+    <div className="flex flex-col gap-space-md max-w-3xl">
+      <Link to={basePath} className={ghostClass}>Back to accounts</Link>
+      <h2 className="font-headline-sm text-headline-sm text-on-surface">New invoice</h2>
+      <p className="font-body-sm text-body-sm text-on-surface-variant">Stripe emails the account invoice address and hosts the payment page. Only an active account can receive a new invoice.</p>
+      {(formError ?? error) && <p className="font-body-sm text-body-sm text-on-surface-variant" role="alert">{formError ?? error}</p>}
       {notice && <p className="font-body-sm text-body-sm text-tertiary" role="status">{notice}</p>}
-
-      {invoices.length === 0 ? (
-        <p className="font-body-md text-body-md text-on-surface-variant">No invoices yet.</p>
-      ) : (
-        <ul className="flex flex-col gap-space-md">
-          {invoices.map((invoice) => {
-            const pay = invoice.status === 'open' ? stripeHref(invoice.hosted_url) : null
-            const view = stripeHref(invoice.hosted_url)
-            const pdf = stripeHref(invoice.pdf_url)
-            const contract = invoice.contract && /^in_[A-Za-z0-9]+$/.test(invoice.id)
-              ? `/api/portal.php?action=contract&invoice=${encodeURIComponent(invoice.id)}`
-              : null
-            return (
-              <li key={invoice.id} className="bg-surface-container-low rounded-lg p-space-lg flex flex-col gap-space-sm">
-                <div className="flex flex-wrap items-baseline justify-between gap-space-sm">
-                  <div className="flex flex-col gap-1">
-                    <span className="font-headline-sm text-headline-sm text-on-surface">{invoice.number ?? 'Invoice'}</span>
-                    {role === 'admin' && invoice.customer_name && (
-                      <span className="font-body-sm text-body-sm text-on-surface-variant">{invoice.customer_name}</span>
-                    )}
-                  </div>
-                  <span className="font-label-tech text-label-tech text-primary-fixed-dim">{statusLabel(invoice.status)}</span>
-                </div>
-                <p className="font-label-tech text-label-tech text-on-surface-variant">
-                  {formatMoney(invoice.total, invoice.currency)} · {formatDate(invoice.due_date)}
-                </p>
-                {invoice.lines.length > 0 && (
-                  <ul className="flex flex-col gap-1">
-                    {invoice.lines.map((line, index) => (
-                      <li key={`${invoice.id}-${index}`} className="flex justify-between gap-space-sm font-body-sm text-body-sm text-on-surface-variant">
-                        <span>{line.description}{line.quantity > 1 ? ` × ${line.quantity}` : ''}</span>
-                        <span>{formatMoney(line.amount, invoice.currency)}</span>
-                      </li>
-                    ))}
-                  </ul>
-                )}
-                <div className="flex flex-wrap gap-space-md pt-space-xs">
-                  {pay && (
-                    <a className="font-label-tech text-label-tech text-primary-fixed-dim hover:text-primary-fixed" href={pay} rel="noreferrer" target="_blank">
-                      Pay invoice
-                    </a>
-                  )}
-                  {!pay && view && (
-                    <a className="font-label-tech text-label-tech text-on-surface-variant hover:text-primary-fixed-dim" href={view} rel="noreferrer" target="_blank">
-                      View invoice
-                    </a>
-                  )}
-                  {pdf && (
-                    <a className="font-label-tech text-label-tech text-on-surface-variant hover:text-primary-fixed-dim" href={pdf} rel="noreferrer" target="_blank">
-                      Invoice PDF
-                    </a>
-                  )}
-                  {contract && (
-                    <a className="font-label-tech text-label-tech text-on-surface-variant hover:text-primary-fixed-dim" href={contract} rel="noreferrer" target="_blank">
-                      View contract
-                    </a>
-                  )}
-                </div>
-              </li>
-            )
-          })}
-        </ul>
-      )}
-      {truncated && (
-        <p className="font-body-sm text-body-sm text-on-surface-variant">Showing the latest invoices.</p>
-      )}
+      <form className="border border-outline-variant/40 rounded p-space-sm flex flex-col gap-space-sm" onSubmit={(event) => void submitInvoice(event)}>
+        <div className="flex flex-col gap-1">
+          <label className={labelClass} htmlFor="invoice-account">Account</label>
+          <select id="invoice-account" required value={accountId} onChange={(event) => setAccountId(event.target.value)} className={fieldClass}>
+            <option value="">Choose an active account</option>
+            {activeAccounts.map((account) => (
+              <option key={account.id} value={String(account.id)}>{account.company_name}</option>
+            ))}
+          </select>
+        </div>
+        <div className="flex flex-col gap-1 max-w-xs">
+          <label className={labelClass} htmlFor="invoice-days">Days until due</label>
+          <input id="invoice-days" required inputMode="numeric" value={days} onChange={(event) => setDays(event.target.value)} className={fieldClass} />
+        </div>
+        <div className="flex flex-col gap-1.5">
+          <span className={labelClass}>Line items</span>
+          {lines.map((line, index) => (
+            <div key={index} className="grid grid-cols-1 sm:grid-cols-[1fr_4.5rem_7rem_auto] gap-1.5 items-center">
+              <input aria-label={`Description ${index + 1}`} required value={line.description} onChange={(event) => setLines((current) => current.map((item, itemIndex) => itemIndex === index ? { ...item, description: event.target.value } : item))} placeholder="Homepage refresh" maxLength={200} className={fieldClass} />
+              <input aria-label={`Quantity ${index + 1}`} required inputMode="numeric" value={line.quantity} onChange={(event) => setLines((current) => current.map((item, itemIndex) => itemIndex === index ? { ...item, quantity: event.target.value } : item))} className={fieldClass} />
+              <input aria-label={`Amount ${index + 1}`} required inputMode="decimal" value={line.amount} onChange={(event) => setLines((current) => current.map((item, itemIndex) => itemIndex === index ? { ...item, amount: event.target.value } : item))} placeholder="1500.00" className={fieldClass} />
+              {lines.length > 1 && (
+                <button type="button" className={ghostClass} onClick={() => setLines((current) => current.filter((_, itemIndex) => itemIndex !== index))}>
+                  Remove
+                </button>
+              )}
+            </div>
+          ))}
+          {lines.length < 20 && (
+            <button type="button" className={`self-start ${ghostClass}`} onClick={() => setLines((current) => [...current, emptyLine()])}>
+              Add line
+            </button>
+          )}
+        </div>
+        <div className="flex flex-col gap-1">
+          <label className={labelClass} htmlFor="invoice-memo">Note</label>
+          <textarea id="invoice-memo" rows={2} value={memo} onChange={(event) => setMemo(event.target.value)} maxLength={500} className={fieldClass} />
+        </div>
+        <button type="submit" disabled={creating} className={`${buttonClass} self-start`}>
+          {creating ? 'Sending...' : 'Send invoice'}
+        </button>
+      </form>
     </div>
   )
 }
