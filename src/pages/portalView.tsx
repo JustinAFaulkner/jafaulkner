@@ -5,6 +5,7 @@ import {
   ContractForm,
   ContractPrintBar,
   ContractTable,
+  PortalLineStatus,
   draftFromAccount as contractDraftFromAccount,
   draftFromContract,
   type Contract,
@@ -50,6 +51,7 @@ export type EmailQuota = {
 }
 
 export type AccountStatus = 'active' | 'inactive'
+export type AccountBalance = 'paid' | 'unpaid'
 
 export type Account = {
   id: number
@@ -58,6 +60,7 @@ export type Account = {
   contact_email: string
   invoice_email: string
   status: AccountStatus
+  balance: AccountBalance
 }
 
 export type AccountDraft = {
@@ -162,6 +165,24 @@ function statusLabel(status: string): string {
   if (status === 'void') return 'Void'
   if (status === 'uncollectible') return 'Uncollectible'
   return 'Invoice'
+}
+
+function invoiceOverdue(invoice: Invoice, now = Math.floor(Date.now() / 1000)): boolean {
+  return invoice.status === 'open' && invoice.amount_due > 0 && invoice.due_date !== null && invoice.due_date < now
+}
+
+function invoiceStatusLabel(invoice: Invoice): string {
+  return invoiceOverdue(invoice) ? 'Overdue' : statusLabel(invoice.status)
+}
+
+export function accountBalance(invoices: Invoice[]): AccountBalance {
+  return invoices.some((invoice) => invoice.amount_due > 0 && invoice.status !== 'paid' && invoice.status !== 'void' && invoice.status !== 'draft')
+    ? 'unpaid'
+    : 'paid'
+}
+
+function balanceLabel(balance: AccountBalance): string {
+  return balance === 'unpaid' ? 'Unpaid' : 'Paid'
 }
 
 export function adminViewFromPath(pathname: string, base: string, search = ''): AdminView {
@@ -380,7 +401,13 @@ function InvoiceTable({ invoices, role, showCompany = role === 'admin' }: { invo
                 <td className="hidden sm:table-cell px-2 py-1.5 font-body-sm text-body-sm text-on-surface-variant">{invoice.customer_name ?? '—'}</td>
               )}
               <td className="px-2 py-1.5 font-body-sm text-body-sm text-on-surface tabular-nums whitespace-nowrap">{formatMoney(invoice.total, invoice.currency)}</td>
-              <td className="px-2 py-1.5 font-label-tech text-label-tech text-primary-fixed-dim">{statusLabel(invoice.status)}</td>
+              <td className="px-2 py-1.5 font-label-tech text-label-tech text-primary-fixed-dim">
+                <PortalLineStatus
+                  label={invoiceStatusLabel(invoice)}
+                  complete={invoice.status === 'paid'}
+                  overdue={invoiceOverdue(invoice)}
+                />
+              </td>
               <td className="hidden md:table-cell px-2 py-1.5 font-body-sm text-body-sm text-on-surface-variant whitespace-nowrap">{formatDate(invoice.due_date)}</td>
               <td className="px-2 py-1.5"><InvoiceLinks invoice={invoice} role={role} /></td>
             </tr>
@@ -520,6 +547,7 @@ export function AdminHome({
                 <th className="px-2 py-1.5 font-medium">Company</th>
                 <th className="px-2 py-1.5 font-medium">Email</th>
                 <th className="hidden sm:table-cell px-2 py-1.5 font-medium">Status</th>
+                <th className="hidden sm:table-cell px-2 py-1.5 font-medium">Balance</th>
                 <th className="px-2 py-1.5 font-medium w-16"> </th>
               </tr>
             </thead>
@@ -528,10 +556,15 @@ export function AdminHome({
                 <tr key={account.id} className="border-t border-outline-variant/30">
                   <td className="px-2 py-1.5 font-body-sm text-body-sm text-on-surface">
                     <div>{account.company_name}</div>
-                    <div className="sm:hidden font-label-tech text-[10px] text-primary-fixed-dim">{account.status === 'active' ? 'Active' : 'Inactive'}</div>
+                    <div className="sm:hidden font-label-tech text-[10px] text-primary-fixed-dim">
+                      {account.status === 'active' ? 'Active' : 'Inactive'}
+                      {' · '}
+                      {balanceLabel(account.balance)}
+                    </div>
                   </td>
                   <td className="px-2 py-1.5 font-body-sm text-body-sm text-on-surface-variant break-all">{account.contact_email}</td>
                   <td className="hidden sm:table-cell px-2 py-1.5 font-label-tech text-label-tech text-primary-fixed-dim">{account.status === 'active' ? 'Active' : 'Inactive'}</td>
+                  <td className={`hidden sm:table-cell px-2 py-1.5 font-label-tech text-label-tech ${account.balance === 'paid' ? 'portal-line-status-ok' : 'text-primary-fixed-dim'}`}>{balanceLabel(account.balance)}</td>
                   <td className="px-2 py-1.5">
                     <div className="flex items-center justify-end gap-0.5">
                       <Link to={`${basePath}/accounts/${account.id}`} aria-label={`View ${account.company_name}`} className={iconButtonClass}>

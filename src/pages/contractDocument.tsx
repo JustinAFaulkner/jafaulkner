@@ -104,6 +104,44 @@ export function contractStatusLabel(status: ContractDisplayStatus): string {
   return 'Contract'
 }
 
+function WarningIcon() {
+  return (
+    <svg viewBox="0 0 24 24" aria-hidden="true" className="h-3.5 w-3.5 shrink-0" fill="none" stroke="currentColor" strokeWidth="1.8">
+      <path d="M12 3.6 21.2 19.4H2.8L12 3.6Z" />
+      <path d="M12 9.2v5.1" />
+      <path d="M12 16.8h.01" />
+    </svg>
+  )
+}
+
+export function PortalLineStatus({
+  label,
+  complete = false,
+  overdue = false,
+}: {
+  label: string
+  complete?: boolean
+  overdue?: boolean
+}) {
+  if (complete) {
+    return (
+      <span className="inline-flex items-center gap-1 portal-line-status-ok">
+        <span aria-hidden="true" className="material-symbols-outlined text-[14px] leading-none">check_circle</span>
+        {label}
+      </span>
+    )
+  }
+  if (overdue) {
+    return (
+      <span className="inline-flex items-center gap-1 portal-line-status-overdue">
+        <WarningIcon />
+        {label}
+      </span>
+    )
+  }
+  return label
+}
+
 export function paymentLabel(value: ProjectPayment): string {
   if (value === 'on_delivery') return '100% due on delivery'
   if (value === 'split') return '50% on signing / 50% on delivery'
@@ -400,7 +438,9 @@ export function ContractTable({
               <td className="px-2 py-1.5 font-body-sm text-body-sm text-on-surface">{contract.template_name}</td>
               <td className="hidden sm:table-cell px-2 py-1.5 font-body-sm text-body-sm text-on-surface-variant whitespace-nowrap">{formatIsoDate(contract.effective_date)}</td>
               <td className="hidden sm:table-cell px-2 py-1.5 font-body-sm text-body-sm text-on-surface-variant whitespace-nowrap">{formatIsoDate(contract.end_date)}</td>
-              <td className="px-2 py-1.5 font-label-tech text-label-tech text-primary-fixed-dim">{contractStatusLabel(contract.display_status)}</td>
+              <td className="px-2 py-1.5 font-label-tech text-label-tech text-primary-fixed-dim">
+                <PortalLineStatus label={contractStatusLabel(contract.display_status)} complete={contract.display_status === 'active'} />
+              </td>
               <td className="px-2 py-1.5">
                 <Link to={viewHref(contract)} className="font-label-tech text-label-tech text-on-surface-variant hover:text-primary-fixed-dim">
                   View

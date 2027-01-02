@@ -520,6 +520,12 @@ else
   fail 'admin account list hides the Stripe customer id'
   cat "$tmp/body" >&2 || true
 fi
+if grep -q '"balance":"unpaid"' "$tmp/body"; then
+  pass 'admin account list shows an unpaid balance'
+else
+  fail 'admin account list shows an unpaid balance'
+  cat "$tmp/body" >&2 || true
+fi
 
 : > "$fixture"
 call POST "$tmp/account-taken.json" 'action=account' "$tmp/admin.headers"
