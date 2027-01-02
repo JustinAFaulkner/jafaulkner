@@ -400,18 +400,23 @@ function dollarsFromCents(cents: number): string {
   return (cents / 100).toFixed(2)
 }
 
-function unitCents(line: InvoiceLine): number {
+function unitCents(line: InvoiceLine): number | null {
   if (typeof line.unit_amount === 'number' && Number.isInteger(line.unit_amount)) return line.unit_amount
   const quantity = line.quantity > 0 ? line.quantity : 1
-  return Math.round(line.amount / quantity)
+  if (quantity === 1) return line.amount
+  if (line.amount % quantity === 0) return line.amount / quantity
+  return null
 }
 
 function draftLinesFromInvoice(invoice: Invoice): DraftLine[] {
-  const lines = invoice.lines.slice(0, 20).map((line) => ({
-    description: line.description,
-    quantity: String(line.quantity > 0 ? line.quantity : 1),
-    amount: dollarsFromCents(unitCents(line)),
-  }))
+  const lines = invoice.lines.slice(0, 20).map((line) => {
+    const unit = unitCents(line)
+    return {
+      description: line.description,
+      quantity: String(line.quantity > 0 ? line.quantity : 1),
+      amount: unit === null ? '' : dollarsFromCents(unit),
+    }
+  })
   return lines.length > 0 ? lines : [emptyLine()]
 }
 

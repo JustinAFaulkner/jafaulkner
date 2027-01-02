@@ -156,6 +156,10 @@ check(portal_invoice_amount(0) === null && portal_invoice_amount(99) === null, '
 check(portal_invoice_days(['days_until_due' => 21, 'due_date' => 1800000000, 'created' => 1790000000]) === 21, 'copy keeps the source invoice due window');
 check(portal_invoice_days(['due_date' => 1791209600, 'created' => 1790000000]) === 14, 'copy can recover days until due from the invoice dates');
 check(portal_line_unit_amount(['amount' => 6000, 'quantity' => 2], 2, 6000) === 3000, 'copy uses the unit amount when a line has quantity');
+check(portal_line_unit_amount(['amount' => 150000, 'quantity' => 1], 1, 150000) === 150000, 'copy keeps a single-quantity line total as the unit amount');
+check(portal_line_unit_amount(['amount' => 10000, 'quantity' => 3], 3, 10000) === null, 'copy does not treat a non-divisible line total as the unit amount');
+check(portal_line_unit_amount(['pricing' => ['unit_amount_decimal' => '3333'], 'amount' => 10000, 'quantity' => 3], 3, 10000) === 3333, 'copy prefers the Stripe unit price when the line total does not divide evenly');
+check(portal_line_unit_amount(['price' => ['unit_amount' => 2500], 'amount' => 10000, 'quantity' => 3], 3, 10000) === 2500, 'copy keeps the original unit amount from the Stripe price');
 
 file_put_contents($contracts . DIRECTORY_SEPARATOR . 'cus_ok.pdf', '%PDF-1.4');
 $contract = portal_contract_file($contracts, 'cus_ok');

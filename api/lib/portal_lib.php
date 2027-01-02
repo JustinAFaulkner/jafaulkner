@@ -541,12 +541,16 @@ function portal_invoice_view(array $invoice, string $contractsDir, ?string $expe
         $amount = $line['amount'] ?? 0;
         $quantityValue = is_int($quantity) ? $quantity : (int) $quantity;
         $amountValue = is_int($amount) ? $amount : (int) $amount;
-        $lines[] = [
+        $viewLine = [
             'description' => $description,
             'quantity' => $quantityValue,
             'amount' => $amountValue,
-            'unit_amount' => portal_line_unit_amount($line, $quantityValue, $amountValue),
         ];
+        $unitAmount = portal_line_unit_amount($line, $quantityValue, $amountValue);
+        if ($unitAmount !== null) {
+            $viewLine['unit_amount'] = $unitAmount;
+        }
+        $lines[] = $viewLine;
         if (count($lines) >= 20) {
             break;
         }
@@ -593,7 +597,7 @@ function portal_invoice_days(array $invoice): int
     return 14;
 }
 
-function portal_line_unit_amount(array $line, int $quantity, int $amount): int
+function portal_line_unit_amount(array $line, int $quantity, int $amount): ?int
 {
     $pricing = $line['pricing'] ?? null;
     if (is_array($pricing) && isset($pricing['unit_amount_decimal']) && is_numeric($pricing['unit_amount_decimal'])) {
@@ -603,10 +607,13 @@ function portal_line_unit_amount(array $line, int $quantity, int $amount): int
     if (is_array($price) && is_int($price['unit_amount'] ?? null)) {
         return $price['unit_amount'];
     }
-    if ($quantity > 0 && $amount % $quantity === 0) {
+    if ($quantity === 1) {
+        return $amount;
+    }
+    if ($quantity > 1 && $amount % $quantity === 0) {
         return intdiv($amount, $quantity);
     }
-    return $amount;
+    return null;
 }
 
 function portal_config(string $apiDir): ?array
@@ -1417,11 +1424,29 @@ function portal_ci_exchange(string $method, string $url, ?string $body): array
                 'email' => 'client@example.com',
                 'name' => 'Client',
             ],
-            'lines' => ['data' => [[
-                'description' => 'Homepage refresh',
-                'quantity' => 1,
-                'amount' => 150000,
-            ]]],
+            'lines' => ['data' => [
+                [
+                    'description' => 'Homepage refresh',
+                    'quantity' => 1,
+                    'amount' => 150000,
+                ],
+                [
+                    'description' => 'Even split',
+                    'quantity' => 2,
+                    'amount' => 6000,
+                ],
+                [
+                    'description' => 'Odd split',
+                    'quantity' => 3,
+                    'amount' => 10000,
+                ],
+                [
+                    'description' => 'Priced split',
+                    'quantity' => 3,
+                    'amount' => 9999,
+                    'pricing' => ['unit_amount_decimal' => '3333'],
+                ],
+            ]],
         ]], 'has_more' => false])];
     }
     if ($path === '/v1/invoices' && $method === 'POST') {

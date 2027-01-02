@@ -419,6 +419,28 @@ else
   fail 'account page lists that company invoices and hides the Stripe customer id'
   cat "$tmp/body" >&2 || true
 fi
+if php -r '
+$body = json_decode(file_get_contents($argv[1]), true);
+$lines = $body["invoices"][0]["lines"] ?? null;
+if (!is_array($lines) || count($lines) < 4) exit(1);
+$byName = [];
+foreach ($lines as $line) {
+    if (!is_array($line) || !isset($line["description"])) exit(1);
+    $byName[$line["description"]] = $line;
+}
+$even = $byName["Even split"] ?? null;
+$odd = $byName["Odd split"] ?? null;
+$priced = $byName["Priced split"] ?? null;
+if (!is_array($even) || ($even["quantity"] ?? null) !== 2 || ($even["unit_amount"] ?? null) !== 3000) exit(1);
+if (!is_array($odd) || ($odd["quantity"] ?? null) !== 3 || ($odd["amount"] ?? null) !== 10000 || array_key_exists("unit_amount", $odd)) exit(1);
+if (!is_array($priced) || ($priced["quantity"] ?? null) !== 3 || ($priced["unit_amount"] ?? null) !== 3333) exit(1);
+exit(0);
+' "$tmp/body"; then
+  pass 'copy keeps quantity and unit amount without turning a line total into the unit price'
+else
+  fail 'copy keeps quantity and unit amount without turning a line total into the unit price'
+  cat "$tmp/body" >&2 || true
+fi
 
 call GET - 'action=invoice-lines&account=1' "$tmp/admin.headers"
 expect 'invoice lines are empty without an active contract' 200 '"lines":[]'

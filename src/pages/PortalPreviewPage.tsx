@@ -127,6 +127,7 @@ const seedInvoices: Record<number, Invoice[]> = {
   1: [
     previewInvoice({ id: 'in_preview7', number: 'INV-1052', status: 'open', total: 75000, customer_name: 'Northwind Studio', created: previewNow, due_date: previewNow + 1209600, lines: [{ description: 'Retainer', quantity: 1, amount: 75000, unit_amount: 75000 }] }),
     previewInvoice({ id: 'in_preview6', number: 'INV-1048', status: 'open', total: 90000, customer_name: 'Northwind Studio', created: 1796000000, memo: 'Homepage refresh', days_until_due: 14, lines: [{ description: 'Homepage refresh', quantity: 1, amount: 90000, unit_amount: 90000 }] }),
+    previewInvoice({ id: 'in_previewodd', number: 'INV-1049', status: 'paid', total: 10000, customer_name: 'Northwind Studio', created: 1797000000, memo: 'Odd split', days_until_due: 21, lines: [{ description: 'Odd split', quantity: 3, amount: 10000 }] }),
     previewInvoice({ id: 'in_preview5', number: 'INV-1042', status: 'paid', total: 180000, customer_name: 'Northwind Studio', created: 1793000000 }),
     previewInvoice({ id: 'in_preview4', number: 'INV-1038', status: 'paid', total: 240000, customer_name: 'Northwind Studio', created: 1790000000 }),
     previewInvoice({ id: 'in_preview3', number: 'INV-1031', status: 'void', total: 50000, customer_name: 'Northwind Studio', created: 1787000000 }),
