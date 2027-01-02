@@ -557,11 +557,45 @@ export function PortalPage() {
       }
       const next = data.contract as Contract
       setOpenContract(next)
-      setNotice(action === 'contract-on' ? 'The contract was marked active.' : 'The contract was terminated.')
+      setNotice(action === 'contract-on' ? 'The contract was marked ready.' : 'The contract was terminated.')
       await refreshCompany(next.account_id)
       return true
     } catch {
       setError('The contract status was not saved.')
+      return false
+    } finally {
+      setSavingContract(false)
+    }
+  }
+
+  async function acceptContract(id: number, name: string): Promise<boolean> {
+    if (savingContract) return false
+    setError(null)
+    setNotice(null)
+    setSavingContract(true)
+    try {
+      const response = await fetch('/api/portal.php?action=contract-accept', {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id, name, accepted: true }),
+      })
+      const data = await readJson(response)
+      if (!response.ok || data?.ok !== true || !data.contract || typeof data.contract !== 'object') {
+        setError(errorText(data, 'The contract was not accepted.'))
+        return false
+      }
+      const next = data.contract as Contract
+      setOpenContract(next)
+      setNotice('The contract was accepted.')
+      const listResponse = await fetch('/api/portal.php?action=contracts', { credentials: 'same-origin' })
+      const listData = await readJson(listResponse)
+      if (listResponse.ok && listData && Array.isArray(listData.contracts)) {
+        setContracts(listData.contracts as Contract[])
+      }
+      return true
+    } catch {
+      setError('The contract was not accepted.')
       return false
     } finally {
       setSavingContract(false)
@@ -747,11 +781,12 @@ export function PortalPage() {
             account={null}
             contract={openContract}
             loading={contractLoading}
-            saving={false}
+            saving={savingContract}
             error={error}
-            notice={null}
+            notice={notice}
             basePath="/portal"
             client
+            onAccept={acceptContract}
           />
         )}
 
@@ -805,7 +840,7 @@ export function PortalPage() {
             notice={notice}
             basePath="/portal"
             onSave={updateContract}
-            onActivate={(id) => setContractStatus(id, 'contract-on')}
+            onReady={(id) => setContractStatus(id, 'contract-on')}
             onTerminate={(id) => setContractStatus(id, 'contract-off')}
           />
         )}

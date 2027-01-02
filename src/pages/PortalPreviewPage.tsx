@@ -116,6 +116,9 @@ function previewContract(partial: Partial<Contract> & Pick<Contract, 'id' | 'acc
     hosting_cents: 2000,
     domain_cents: 500,
     hourly_cents: 3000,
+    accepted_name: null,
+    accepted_at: null,
+    accepted_account_id: null,
     ...partial,
     display_status: display,
   }
@@ -142,7 +145,8 @@ const seedInvoices: Record<number, Invoice[]> = {
 const seedContracts: Record<number, Contract[]> = {
   1: [
     previewContract({ id: 11, account_id: 1, status: 'draft', effective_date: '2027-02-01', end_date: '2028-02-01', hosting: 'self', domain: 'self', project_payment: 'split' }),
-    previewContract({ id: 12, account_id: 1, status: 'active', display_status: 'active', effective_date: '2026-06-01', end_date: '2027-06-01' }),
+    previewContract({ id: 15, account_id: 1, status: 'ready', display_status: 'ready', effective_date: '2027-03-01', end_date: '2028-03-01', hosting: 'self', domain: 'managed' }),
+    previewContract({ id: 12, account_id: 1, status: 'active', display_status: 'active', effective_date: '2026-06-01', end_date: '2027-06-01', accepted_name: 'Avery Chen', accepted_at: '2026-06-01 15:04:00', accepted_account_id: 1 }),
     previewContract({ id: 13, account_id: 1, status: 'active', display_status: 'ended', effective_date: '2025-01-01', end_date: '2026-01-01', refresh_cents: 45000 }),
     previewContract({ id: 14, account_id: 1, status: 'terminated', display_status: 'terminated', effective_date: '2024-03-01', end_date: '2025-03-01' }),
   ],
@@ -316,6 +320,9 @@ export function PortalPreviewPage({ role }: { role: Role }) {
       hosting_cents: Math.round(Number(draft.hosting_rate) * 100),
       domain_cents: Math.round(Number(draft.domain_rate) * 100),
       hourly_cents: Math.round(Number(draft.hourly) * 100),
+      accepted_name: null,
+      accepted_at: null,
+      accepted_account_id: null,
     })
   }
 
@@ -344,15 +351,35 @@ export function PortalPreviewPage({ role }: { role: Role }) {
     return true
   }
 
-  async function activateContract(id: number): Promise<boolean> {
+  async function readyContract(id: number): Promise<boolean> {
     setContractsByAccount((current) => {
       const next = { ...current }
       for (const [accountId, rows] of Object.entries(next)) {
-        next[Number(accountId)] = rows.map((contract) => contract.id === id ? { ...contract, status: 'active', display_status: contract.end_date <= '2027-01-01' ? 'ended' : 'active' } : contract)
+        next[Number(accountId)] = rows.map((contract) => contract.id === id && contract.status === 'draft' ? { ...contract, status: 'ready', display_status: 'ready' } : contract)
       }
       return next
     })
-    setNotice('The contract was marked active.')
+    setNotice('The contract was marked ready.')
+    return true
+  }
+
+  async function acceptContract(id: number, name: string): Promise<boolean> {
+    const acceptedAt = new Date().toISOString().slice(0, 19).replace('T', ' ')
+    setContractsByAccount((current) => {
+      const next = { ...current }
+      for (const [accountId, rows] of Object.entries(next)) {
+        next[Number(accountId)] = rows.map((contract) => contract.id === id && contract.status === 'ready' ? {
+          ...contract,
+          status: 'active',
+          display_status: contract.end_date <= '2027-01-01' ? 'ended' : 'active',
+          accepted_name: name,
+          accepted_at: acceptedAt,
+          accepted_account_id: contract.account_id,
+        } : contract)
+      }
+      return next
+    })
+    setNotice('The contract was accepted.')
     return true
   }
 
@@ -377,9 +404,10 @@ export function PortalPreviewPage({ role }: { role: Role }) {
             contract={openContract && openContract.status !== 'draft' ? openContract : null}
             saving={false}
             error={null}
-            notice={null}
+            notice={notice}
             basePath={basePath}
             client
+            onAccept={acceptContract}
           />
         ) : (
           <ClientDashboard
@@ -443,7 +471,7 @@ export function PortalPreviewPage({ role }: { role: Role }) {
           notice={notice}
           basePath={basePath}
           onSave={updateContract}
-          onActivate={activateContract}
+          onReady={readyContract}
           onTerminate={terminateContract}
         />
       )}

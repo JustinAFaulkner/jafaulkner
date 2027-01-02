@@ -120,6 +120,9 @@ $dsn = sprintf("mysql:host=%s;port=%s;dbname=%s;charset=utf8mb4", getenv("PORTAL
 $pdo = new PDO($dsn, getenv("PORTAL_TEST_DB_USER"), getenv("PORTAL_TEST_DB_PASSWORD"), [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
 $sql = file_get_contents($argv[1]);
 $pdo->exec($sql);
+$pdo->exec("SET FOREIGN_KEY_CHECKS=0");
+$pdo->exec("DROP TABLE IF EXISTS portal_contracts");
+$pdo->exec("SET FOREIGN_KEY_CHECKS=1");
 $pdo->exec(file_get_contents($argv[2]));
 $pdo->exec("SET FOREIGN_KEY_CHECKS=0");
 $pdo->exec("TRUNCATE TABLE portal_contracts");
@@ -500,10 +503,55 @@ if [ -n "$contract_id" ]; then
 
   printf '%s\n' "{\"id\":${contract_id}}" > "$tmp/contract-id.json"
   call POST "$tmp/contract-id.json" 'action=contract-on' "$tmp/admin.headers"
-  expect 'admin can mark a draft contract active' 200 '"display_status":"active"'
+  expect 'admin can mark a draft contract ready' 200 '"display_status":"ready"'
+
+  call POST "$tmp/contract-edit.json" 'action=contract-update' "$tmp/admin.headers"
+  expect 'ready contract cannot be modified' 409 'cannot be modified'
+
+  call GET - 'action=contracts' "$tmp/client.headers"
+  expect 'client can list a ready contract' 200 'Website redesign agreement'
+  if grep -q '"display_status":"ready"' "$tmp/body" && ! grep -q '"status":"draft"' "$tmp/body"; then
+    pass 'client contract list shows ready contracts and hides drafts'
+  else
+    fail 'client contract list shows ready contracts and hides drafts'
+    cat "$tmp/body" >&2 || true
+  fi
+
+  call GET - "action=contract&id=${contract_id}" "$tmp/client.headers"
+  expect 'client can read their ready contract' 200 'Tennessee'
+
+  call POST "$tmp/contract-id.json" 'action=contract-on' "$tmp/client.headers"
+  expect 'client cannot mark a contract ready' 403 'Forbidden'
+
+  printf '%s\n' "{\"id\":${contract_id},\"name\":\"Client Person\",\"accepted\":true}" > "$tmp/contract-accept.json"
+  call POST "$tmp/contract-accept.json" 'action=contract-accept' "$tmp/admin.headers"
+  expect 'admin cannot accept a contract' 403 'Forbidden'
+
+  printf '%s\n' "{\"id\":${contract_id},\"name\":\"Client Person\",\"accepted\":false}" > "$tmp/contract-accept-unchecked.json"
+  call POST "$tmp/contract-accept-unchecked.json" 'action=contract-accept' "$tmp/client.headers"
+  expect 'acceptance requires the checkbox' 400 'Check the box to accept this contract.'
+
+  printf '%s\n' "{\"id\":${contract_id},\"name\":\"\",\"accepted\":true}" > "$tmp/contract-accept-noname.json"
+  call POST "$tmp/contract-accept-noname.json" 'action=contract-accept' "$tmp/client.headers"
+  expect 'acceptance requires a typed name' 400 'Type your name to accept this contract.'
+
+  call GET - 'action=invoice-lines&account=1' "$tmp/admin.headers"
+  expect 'ready contract does not supply invoice lines' 200 '"lines":[]'
+
+  call POST "$tmp/contract-accept.json" 'action=contract-accept' "$tmp/client.headers"
+  expect 'client can accept a ready contract' 200 '"display_status":"active"'
+  if grep -q '"accepted_name":"Client Person"' "$tmp/body" && grep -q '"accepted_account_id":1' "$tmp/body" && grep -q '"accepted_at":"' "$tmp/body"; then
+    pass 'acceptance stores the typed name, time, and accepting account'
+  else
+    fail 'acceptance stores the typed name, time, and accepting account'
+    cat "$tmp/body" >&2 || true
+  fi
 
   call POST "$tmp/contract-edit.json" 'action=contract-update' "$tmp/admin.headers"
   expect 'active contract cannot be modified' 409 'cannot be modified'
+
+  call POST "$tmp/contract-accept.json" 'action=contract-accept' "$tmp/client.headers"
+  expect 'an accepted contract cannot be accepted again' 409 'Only a ready contract can be accepted.'
 
   call GET - 'action=contracts' "$tmp/client.headers"
   expect 'client can list an active contract' 200 'Website redesign agreement'
@@ -545,7 +593,7 @@ EOF
   if [ -n "$ended_id" ]; then
     printf '%s\n' "{\"id\":${ended_id}}" > "$tmp/ended-id.json"
     call POST "$tmp/ended-id.json" 'action=contract-on' "$tmp/admin.headers"
-    expect 'a contract whose end date has arrived cannot be marked active' 400 'end date has arrived'
+    expect 'a contract whose end date has arrived cannot be marked ready' 400 'end date has arrived'
   fi
 
   call POST "$tmp/contract-id.json" 'action=contract-off' "$tmp/admin.headers"
